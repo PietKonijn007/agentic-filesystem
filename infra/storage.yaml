@@ -8,14 +8,50 @@ Parameters:
     Type: String
   OpsCodeKey:
     Type: String
+  FinanceCidr:
+    Type: String
+    Default: 10.42.11.0/24
+    Description: Subnet of the finance agent. ONTAP ties it to the finance user
+  MarketingCidr:
+    Type: String
+    Default: 10.42.12.0/24
+  BenchmarkCidr:
+    Type: String
+    Default: 10.42.16.0/22
+  McpCidr:
+    Type: String
+    Default: 10.43.1.0/24
+    Description: Subnet of the separate MCP server in the benchmark. It may only read the benchmark contracts
+  SvmCertificate:
+    Type: String
+    Default: ""
+    Description: Certificate of the storage virtual machine (scripts/deploy.sh fills this in)
+  AlertEmail:
+    Type: String
+    Default: ""
+    Description: Optional address for ransomware alerts
+
+Conditions:
+  HasMail: !Not [!Equals [!Ref AlertEmail, ""]]
 
 Resources:
   AdminSecret:
     Type: AWS::SecretsManager::Secret
     Properties:
-      Description: fsxadmin credentials, readable by the ops Lambda only
+      Description: fsxadmin credentials for emergencies. Only the bootstrap function can read them
       GenerateSecretString:
         SecretStringTemplate: '{"username":"fsxadmin"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+        RequireEachIncludedType: true
+
+  SvmSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Administrator of this storage virtual machine only, readable by the operations functions
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"vsadmin"}'
         GenerateStringKey: password
         PasswordLength: 32
         ExcludePunctuation: true
@@ -32,7 +68,8 @@ Resources:
       OntapConfiguration:
         DeploymentType: SINGLE_AZ_1
         ThroughputCapacity: 128
-        AutomaticBackupRetentionDays: 0
+        AutomaticBackupRetentionDays: 7
+        DailyAutomaticBackupStartTime: "02:00"
         FsxAdminPassword: !Sub "{{resolve:secretsmanager:${AdminSecret}:SecretString:password}}"
       Tags: [{Key: Name, Value: !Ref AWS::StackName}]
   Svm:
@@ -41,6 +78,7 @@ Resources:
       FileSystemId: !Ref FileSystem
       Name: agents
       RootVolumeSecurityStyle: UNIX
+      SvmAdminPassword: !Sub "{{resolve:secretsmanager:${SvmSecret}:SecretString:password}}"
 
   AgentWorkspace:
     Type: AWS::FSx::Volume
@@ -69,7 +107,149 @@ Resources:
         StorageEfficiencyEnabled: "true"
         TieringPolicy: {Name: NONE}
 
+  OpsLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {RetentionInDays: 90}
   OpsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
+      Policies:
+        - PolicyName: read-svm-secret
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref SvmSecret
+  OpsFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: Set access rules on ONTAP volumes
+      Runtime: python3.12
+      Architectures: [arm64]
+      Handler: handler.handler
+      Role: !GetAtt OpsRole.Arn
+      Timeout: 180
+      MemorySize: 256
+      Code: {S3Bucket: !Ref OpsCodeBucket, S3Key: !Ref OpsCodeKey}
+      LoggingConfig: {LogGroup: !Ref OpsLogs}
+      VpcConfig:
+        SubnetIds: [Fn::ImportValue: !Sub "${FoundationStack}-SubnetId"]
+        SecurityGroupIds: [Fn::ImportValue: !Sub "${FoundationStack}-OpsSg"]
+      Environment:
+        Variables:
+          ACTIONS: secure-root,configure,prepare-data,lock-data,agent-homes,benchmark-open,benchmark-lock
+          ONTAP_HOST: !Sub ${Svm}.${FileSystem}.fsx.${AWS::Region}.amazonaws.com
+          SECRET_ARN: !Ref SvmSecret
+          SVM_CERTIFICATE: !Ref SvmCertificate
+          SVM: agents
+          CLIENT_CIDR:
+            Fn::ImportValue: !Sub "${FoundationStack}-SubnetCidr"
+          VPC_CIDR:
+            Fn::ImportValue: !Sub "${FoundationStack}-VpcCidr"
+          FINANCE_CIDR: !Ref FinanceCidr
+          MARKETING_CIDR: !Ref MarketingCidr
+          BENCHMARK_CIDR: !Ref BenchmarkCidr
+          MCP_CIDR: !Ref McpCidr
+  SnapshotFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: Take and list ONTAP snapshots
+      Runtime: python3.12
+      Architectures: [arm64]
+      Handler: handler.handler
+      Role: !GetAtt OpsRole.Arn
+      Timeout: 180
+      MemorySize: 256
+      Code: {S3Bucket: !Ref OpsCodeBucket, S3Key: !Ref OpsCodeKey}
+      LoggingConfig: {LogGroup: !Ref OpsLogs}
+      VpcConfig:
+        SubnetIds: [Fn::ImportValue: !Sub "${FoundationStack}-SubnetId"]
+        SecurityGroupIds: [Fn::ImportValue: !Sub "${FoundationStack}-OpsSg"]
+      Environment:
+        Variables:
+          ACTIONS: snapshot,snapshots
+          ONTAP_HOST: !Sub ${Svm}.${FileSystem}.fsx.${AWS::Region}.amazonaws.com
+          SECRET_ARN: !Ref SvmSecret
+          SVM_CERTIFICATE: !Ref SvmCertificate
+          SVM: agents
+          CLIENT_CIDR:
+            Fn::ImportValue: !Sub "${FoundationStack}-SubnetCidr"
+          VPC_CIDR:
+            Fn::ImportValue: !Sub "${FoundationStack}-VpcCidr"
+          FINANCE_CIDR: !Ref FinanceCidr
+          MARKETING_CIDR: !Ref MarketingCidr
+          BENCHMARK_CIDR: !Ref BenchmarkCidr
+          MCP_CIDR: !Ref McpCidr
+  RestoreFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: Restore an ONTAP volume from a snapshot
+      Runtime: python3.12
+      Architectures: [arm64]
+      Handler: handler.handler
+      Role: !GetAtt OpsRole.Arn
+      Timeout: 180
+      MemorySize: 256
+      Code: {S3Bucket: !Ref OpsCodeBucket, S3Key: !Ref OpsCodeKey}
+      LoggingConfig: {LogGroup: !Ref OpsLogs}
+      VpcConfig:
+        SubnetIds: [Fn::ImportValue: !Sub "${FoundationStack}-SubnetId"]
+        SecurityGroupIds: [Fn::ImportValue: !Sub "${FoundationStack}-OpsSg"]
+      Environment:
+        Variables:
+          ACTIONS: restore
+          ONTAP_HOST: !Sub ${Svm}.${FileSystem}.fsx.${AWS::Region}.amazonaws.com
+          SECRET_ARN: !Ref SvmSecret
+          SVM_CERTIFICATE: !Ref SvmCertificate
+          SVM: agents
+          CLIENT_CIDR:
+            Fn::ImportValue: !Sub "${FoundationStack}-SubnetCidr"
+          VPC_CIDR:
+            Fn::ImportValue: !Sub "${FoundationStack}-VpcCidr"
+          FINANCE_CIDR: !Ref FinanceCidr
+          MARKETING_CIDR: !Ref MarketingCidr
+          BENCHMARK_CIDR: !Ref BenchmarkCidr
+          MCP_CIDR: !Ref McpCidr
+  MonitorFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: Check ONTAP ransomware detection
+      Runtime: python3.12
+      Architectures: [arm64]
+      Handler: handler.handler
+      Role: !GetAtt OpsRole.Arn
+      Timeout: 180
+      MemorySize: 256
+      Code: {S3Bucket: !Ref OpsCodeBucket, S3Key: !Ref OpsCodeKey}
+      LoggingConfig: {LogGroup: !Ref OpsLogs}
+      VpcConfig:
+        SubnetIds: [Fn::ImportValue: !Sub "${FoundationStack}-SubnetId"]
+        SecurityGroupIds: [Fn::ImportValue: !Sub "${FoundationStack}-OpsSg"]
+      Environment:
+        Variables:
+          ACTIONS: check-ransomware
+          ONTAP_HOST: !Sub ${Svm}.${FileSystem}.fsx.${AWS::Region}.amazonaws.com
+          SECRET_ARN: !Ref SvmSecret
+          SVM_CERTIFICATE: !Ref SvmCertificate
+          SVM: agents
+          CLIENT_CIDR:
+            Fn::ImportValue: !Sub "${FoundationStack}-SubnetCidr"
+          VPC_CIDR:
+            Fn::ImportValue: !Sub "${FoundationStack}-VpcCidr"
+          FINANCE_CIDR: !Ref FinanceCidr
+          MARKETING_CIDR: !Ref MarketingCidr
+          BENCHMARK_CIDR: !Ref BenchmarkCidr
+          MCP_CIDR: !Ref McpCidr
+  BootstrapRole:
     Type: AWS::IAM::Role
     Properties:
       AssumeRolePolicyDocument:
@@ -88,27 +268,99 @@ Resources:
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
                 Resource: !Ref AdminSecret
-  OpsFunction:
+  BootstrapFunction:
     Type: AWS::Lambda::Function
     Properties:
-      Description: Configure, snapshot and restore ONTAP volumes over the REST API
+      Description: Read the certificate of the storage virtual machine, during setup
       Runtime: python3.12
       Architectures: [arm64]
       Handler: handler.handler
-      Role: !GetAtt OpsRole.Arn
+      Role: !GetAtt BootstrapRole.Arn
       Timeout: 180
       MemorySize: 256
       Code: {S3Bucket: !Ref OpsCodeBucket, S3Key: !Ref OpsCodeKey}
+      LoggingConfig: {LogGroup: !Ref OpsLogs}
       VpcConfig:
         SubnetIds: [Fn::ImportValue: !Sub "${FoundationStack}-SubnetId"]
         SecurityGroupIds: [Fn::ImportValue: !Sub "${FoundationStack}-OpsSg"]
       Environment:
         Variables:
+          ACTIONS: svm-certificate
           ONTAP_HOST: !Sub management.${FileSystem}.fsx.${AWS::Region}.amazonaws.com
           SECRET_ARN: !Ref AdminSecret
           SVM: agents
-          CLIENT_CIDR:
-            Fn::ImportValue: !Sub "${FoundationStack}-SubnetCidr"
+
+  # Nobody gets these automatically: attach them to the people or pipelines that need them.
+  SnapshotOperatorPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: May take and list snapshots, but not restore them
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{Effect: Allow, Action: lambda:InvokeFunction, Resource: !GetAtt SnapshotFunction.Arn}]
+  RestoreOperatorPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: May restore volumes, only when signed in with MFA
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: lambda:InvokeFunction
+            Resource: !GetAtt RestoreFunction.Arn
+            Condition: {Bool: {aws:MultiFactorAuthPresent: "true"}}
+
+  MonitorSchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      ScheduleExpression: rate(5 minutes)
+      Targets: [{Id: monitor, Arn: !GetAtt MonitorFunction.Arn, Input: '{"action": "check-ransomware"}'}]
+  MonitorPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref MonitorFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt MonitorSchedule.Arn
+  Alerts:
+    Type: AWS::SNS::Topic
+  AlertMail:
+    Type: AWS::SNS::Subscription
+    Condition: HasMail
+    Properties: {TopicArn: !Ref Alerts, Protocol: email, Endpoint: !Ref AlertEmail}
+  RansomwareMetric:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Ref OpsLogs
+      FilterPattern: RANSOMWARE_ALERT
+      MetricTransformations: [{MetricNamespace: !Ref AWS::StackName, MetricName: RansomwareAlerts, MetricValue: "1", DefaultValue: 0}]
+  RansomwareAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: ONTAP reports a possible ransomware attack on a volume
+      Namespace: !Ref AWS::StackName
+      MetricName: RansomwareAlerts
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Alerts]
+  MonitorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The ransomware check itself fails or no longer runs
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions: [{Name: FunctionName, Value: !Ref MonitorFunction}]
+      Statistic: Sum
+      Period: 900
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: breaching
+      AlarmActions: [!Ref Alerts]
 
 Outputs:
   FileSystemId:
@@ -122,5 +374,27 @@ Outputs:
   NfsServer:
     Value: !Sub ${Svm}.${FileSystem}.fsx.${AWS::Region}.amazonaws.com
     Export: {Name: !Sub "${AWS::StackName}-NfsServer"}
+  FinanceCidr:
+    Value: !Ref FinanceCidr
+    Export: {Name: !Sub "${AWS::StackName}-FinanceCidr"}
+  MarketingCidr:
+    Value: !Ref MarketingCidr
+    Export: {Name: !Sub "${AWS::StackName}-MarketingCidr"}
+  BenchmarkCidr:
+    Value: !Ref BenchmarkCidr
+    Export: {Name: !Sub "${AWS::StackName}-BenchmarkCidr"}
+  McpCidr:
+    Value: !Ref McpCidr
+    Export: {Name: !Sub "${AWS::StackName}-McpCidr"}
+  AlertTopic:
+    Value: !Ref Alerts
   OpsFunctionName:
     Value: !Ref OpsFunction
+  BootstrapFunctionName:
+    Value: !Ref BootstrapFunction
+  SnapshotFunctionName:
+    Value: !Ref SnapshotFunction
+  RestoreFunctionName:
+    Value: !Ref RestoreFunction
+  MonitorFunctionName:
+    Value: !Ref MonitorFunction

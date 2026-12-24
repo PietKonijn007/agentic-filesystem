@@ -182,14 +182,15 @@ def attempt(operation):
         return f"denied: {e.strerror}"
 
 
-def home(home):
-    """Show what is in the agent's home, and check that the skills are read-only."""
+def home(home, user):
+    """Show what is in this user's part of the agent's home, and check that the skills are read-only."""
     skills = os.path.join(home, "skills")
     first = os.path.join(skills, sorted(os.listdir(skills))[0])
     out = {"skills": sorted(os.listdir(skills)),
            "change_skill": attempt(lambda: open(first, "a").close()),
            "add_skill": attempt(lambda: open(os.path.join(skills, "injected.md"), "w").close()),
            "replace_skills_folder": attempt(lambda: os.rename(skills, skills + "-old"))}
+    home = os.path.join(home, "users", user)
     for folder in ("state", "outputs"):
         path = os.path.join(home, folder)
         out[folder] = sorted(n for n in os.listdir(path) if not n.endswith(".lock")) if os.path.isdir(path) else []

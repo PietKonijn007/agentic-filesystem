@@ -12,12 +12,19 @@ Parameters:
     Type: String
     Default: us.amazon.nova-pro-v1:0
     Description: Bedrock inference profile of a chat model with tool use. The account needs access to it
-  FinanceCidr:
+  LabChecks:
     Type: String
-    Default: 10.42.11.0/24
-  MarketingCidr:
+    Default: "off"
+    AllowedValues: ["on", "off"]
+    Description: Switches on scripted checks that bypass the model. For the workshop only
+  ShellAccess:
     Type: String
-    Default: 10.42.12.0/24
+    Default: deny
+    AllowedValues: [deny, emergency]
+    Description: AgentCore can open a root shell in a running container. Leave this on deny
+
+Conditions:
+  DenyShell: !Equals [!Ref ShellAccess, deny]
 
 Resources:
   Documents:
@@ -35,10 +42,61 @@ Resources:
         StorageEfficiencyEnabled: "true"
         TieringPolicy: {Name: NONE}
 
-  RuntimePolicy:
+  # Who may talk to an agent. In production, point the authorizers at your own identity provider instead.
+  Users:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Ref AWS::StackName
+      AdminCreateUserConfig: {AllowAdminCreateUserOnly: true}
+      Policies: {PasswordPolicy: {MinimumLength: 14, RequireLowercase: true, RequireUppercase: true, RequireNumbers: true, RequireSymbols: true}}
+  UsersClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Users
+      ExplicitAuthFlows: [ALLOW_ADMIN_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      AccessTokenValidity: 1
+  FinanceGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties: {UserPoolId: !Ref Users, GroupName: finance}
+  MarketingGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties: {UserPoolId: !Ref Users, GroupName: marketing}
+  Fiona:
+    Type: AWS::Cognito::UserPoolUser
+    Properties: {UserPoolId: !Ref Users, Username: fiona, MessageAction: SUPPRESS}
+  FionaInFinance:
+    Type: AWS::Cognito::UserPoolUserToGroupAttachment
+    Properties: {UserPoolId: !Ref Users, Username: !Ref Fiona, GroupName: !Ref FinanceGroup}
+  Felix:
+    Type: AWS::Cognito::UserPoolUser
+    Properties: {UserPoolId: !Ref Users, Username: felix, MessageAction: SUPPRESS}
+  FelixInFinance:
+    Type: AWS::Cognito::UserPoolUserToGroupAttachment
+    Properties: {UserPoolId: !Ref Users, Username: !Ref Felix, GroupName: !Ref FinanceGroup}
+  Mara:
+    Type: AWS::Cognito::UserPoolUser
+    Properties: {UserPoolId: !Ref Users, Username: mara, MessageAction: SUPPRESS}
+  MaraInMarketing:
+    Type: AWS::Cognito::UserPoolUserToGroupAttachment
+    Properties: {UserPoolId: !Ref Users, Username: !Ref Mara, GroupName: !Ref MarketingGroup}
+
+  Guardrail: # looks for attempts to take over the agent, in questions, in company data and in new memories
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: !Sub ${AWS::StackName}-injection
+      BlockedInputMessaging: Refused by the content filter.
+      BlockedOutputsMessaging: Refused by the content filter.
+      ContentPolicyConfig:
+        FiltersConfig: [{Type: PROMPT_ATTACK, InputStrength: MEDIUM, OutputStrength: NONE}]
+  GuardrailVersion:
+    Type: AWS::Bedrock::GuardrailVersion
+    Properties: {GuardrailIdentifier: !Ref Guardrail}
+
+  FinancePolicy:
     Type: AWS::IAM::ManagedPolicy
     Properties:
-      Description: Pull the image, write logs and call the model. Grants no access to storage or its secret
+      Description: Pull the image, write this agent's logs and call one model. Grants no access to storage or its secret
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -54,13 +112,151 @@ Resources:
             Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:*
           - Effect: Allow
             Action: [logs:CreateLogGroup, logs:DescribeLogStreams, logs:CreateLogStream, logs:PutLogEvents]
-            Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*
+            Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/agentic_fs_finance-*
           - Effect: Allow
             Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+            Resource: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}
+          - Effect: Allow # the same model in the Regions of the profile, and only through the profile
+            Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+            Resource: !Sub
+              - arn:${AWS::Partition}:bedrock:*::foundation-model/${Model}
+              - Model: !Join [".", [!Select [1, !Split [".", !Ref ModelId]], !Select [2, !Split [".", !Ref ModelId]]]]
+            Condition:
+              StringEquals: {bedrock:InferenceProfileArn: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}"}
+          - Effect: Allow
+            Action: bedrock:ApplyGuardrail
+            Resource: !GetAtt Guardrail.GuardrailArn
+  FinanceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Only the finance agent. Reaches storage over NFS and AWS services, nothing else
+      VpcId:
+        Fn::ImportValue: !Sub "${FoundationStack}-VpcId"
+      SecurityGroupEgress:
+        - Description: NFS
+          IpProtocol: tcp
+          FromPort: 2049
+          ToPort: 2049
+          DestinationSecurityGroupId:
+            Fn::ImportValue: !Sub "${FoundationStack}-FsxSg"
+        - Description: AWS services
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          DestinationSecurityGroupId:
+            Fn::ImportValue: !Sub "${FoundationStack}-EndpointSg"
+        - Description: Image layers
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          DestinationPrefixListId:
+            Fn::ImportValue: !Sub "${FoundationStack}-S3PrefixList"
+  FinanceToStorage:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId:
+        Fn::ImportValue: !Sub "${FoundationStack}-FsxSg"
+      Description: NFS from the finance agent
+      IpProtocol: tcp
+      FromPort: 2049
+      ToPort: 2049
+      SourceSecurityGroupId: !Ref FinanceSecurityGroup
+  FinanceAccess: # who may do what with this runtime, also for users who sign in with a token
+    Type: AWS::BedrockAgentCore::ResourcePolicy
+    Properties:
+      ResourceArn: !GetAtt FinanceRuntime.AgentRuntimeArn
+      Policy:
+        Fn::If:
+          - DenyShell
+          - !Sub |
+            {"Version": "2012-10-17", "Statement": [
+              {"Sid": "Ask", "Effect": "Allow", "Principal": "*", "Action": "bedrock-agentcore:InvokeAgentRuntime", "Resource": "${FinanceRuntime.AgentRuntimeArn}"},
+              {"Sid": "NoShell", "Effect": "Deny", "Principal": "*", "Action": ["bedrock-agentcore:InvokeAgentRuntimeCommand", "bedrock-agentcore:InvokeAgentRuntimeCommandShell", "bedrock-agentcore:InvokeAgentRuntimeWithWebSocketStream"], "Resource": "${FinanceRuntime.AgentRuntimeArn}"}]}
+          - !Sub |
+            {"Version": "2012-10-17", "Statement": [
+              {"Sid": "Ask", "Effect": "Allow", "Principal": "*", "Action": ["bedrock-agentcore:InvokeAgentRuntime", "bedrock-agentcore:InvokeAgentRuntimeCommand"], "Resource": "${FinanceRuntime.AgentRuntimeArn}"}]}
+  MarketingPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: Pull the image, write this agent's logs and call one model. Grants no access to storage or its secret
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: ecr:GetAuthorizationToken
+            Resource: "*"
+          - Effect: Allow
+            Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
             Resource:
-              - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}
-              - !Sub arn:${AWS::Partition}:bedrock:*::foundation-model/anthropic.*
-              - !Sub arn:${AWS::Partition}:bedrock:*::foundation-model/amazon.nova-*
+              Fn::ImportValue: !Sub "${FoundationStack}-RepoArn"
+          - Effect: Allow
+            Action: logs:DescribeLogGroups
+            Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:*
+          - Effect: Allow
+            Action: [logs:CreateLogGroup, logs:DescribeLogStreams, logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/agentic_fs_marketing-*
+          - Effect: Allow
+            Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+            Resource: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}
+          - Effect: Allow # the same model in the Regions of the profile, and only through the profile
+            Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+            Resource: !Sub
+              - arn:${AWS::Partition}:bedrock:*::foundation-model/${Model}
+              - Model: !Join [".", [!Select [1, !Split [".", !Ref ModelId]], !Select [2, !Split [".", !Ref ModelId]]]]
+            Condition:
+              StringEquals: {bedrock:InferenceProfileArn: !Sub "arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}"}
+          - Effect: Allow
+            Action: bedrock:ApplyGuardrail
+            Resource: !GetAtt Guardrail.GuardrailArn
+  MarketingSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Only the marketing agent. Reaches storage over NFS and AWS services, nothing else
+      VpcId:
+        Fn::ImportValue: !Sub "${FoundationStack}-VpcId"
+      SecurityGroupEgress:
+        - Description: NFS
+          IpProtocol: tcp
+          FromPort: 2049
+          ToPort: 2049
+          DestinationSecurityGroupId:
+            Fn::ImportValue: !Sub "${FoundationStack}-FsxSg"
+        - Description: AWS services
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          DestinationSecurityGroupId:
+            Fn::ImportValue: !Sub "${FoundationStack}-EndpointSg"
+        - Description: Image layers
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          DestinationPrefixListId:
+            Fn::ImportValue: !Sub "${FoundationStack}-S3PrefixList"
+  MarketingToStorage:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId:
+        Fn::ImportValue: !Sub "${FoundationStack}-FsxSg"
+      Description: NFS from the marketing agent
+      IpProtocol: tcp
+      FromPort: 2049
+      ToPort: 2049
+      SourceSecurityGroupId: !Ref MarketingSecurityGroup
+  MarketingAccess: # who may do what with this runtime, also for users who sign in with a token
+    Type: AWS::BedrockAgentCore::ResourcePolicy
+    Properties:
+      ResourceArn: !GetAtt MarketingRuntime.AgentRuntimeArn
+      Policy:
+        Fn::If:
+          - DenyShell
+          - !Sub |
+            {"Version": "2012-10-17", "Statement": [
+              {"Sid": "Ask", "Effect": "Allow", "Principal": "*", "Action": "bedrock-agentcore:InvokeAgentRuntime", "Resource": "${MarketingRuntime.AgentRuntimeArn}"},
+              {"Sid": "NoShell", "Effect": "Deny", "Principal": "*", "Action": ["bedrock-agentcore:InvokeAgentRuntimeCommand", "bedrock-agentcore:InvokeAgentRuntimeCommandShell", "bedrock-agentcore:InvokeAgentRuntimeWithWebSocketStream"], "Resource": "${MarketingRuntime.AgentRuntimeArn}"}]}
+          - !Sub |
+            {"Version": "2012-10-17", "Statement": [
+              {"Sid": "Ask", "Effect": "Allow", "Principal": "*", "Action": ["bedrock-agentcore:InvokeAgentRuntime", "bedrock-agentcore:InvokeAgentRuntimeCommand"], "Resource": "${MarketingRuntime.AgentRuntimeArn}"}]}
 
   FinanceRole:
     Type: AWS::IAM::Role
@@ -74,7 +270,7 @@ Resources:
             Condition:
               StringEquals: {aws:SourceAccount: !Ref AWS::AccountId}
               ArnLike: {aws:SourceArn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*"}
-      ManagedPolicyArns: [!Ref RuntimePolicy]
+      ManagedPolicyArns: [!Ref FinancePolicy]
   FinanceSubnet:
     Type: AWS::EC2::Subnet
     Properties:
@@ -82,7 +278,8 @@ Resources:
         Fn::ImportValue: !Sub "${FoundationStack}-VpcId"
       AvailabilityZone:
         Fn::ImportValue: !Sub "${FoundationStack}-Az"
-      CidrBlock: !Ref FinanceCidr
+      CidrBlock:
+        Fn::ImportValue: !Sub "${StorageStack}-FinanceCidr"
       Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-finance"}]
   FinanceRoutes:
     Type: AWS::EC2::SubnetRouteTableAssociation
@@ -105,12 +302,24 @@ Resources:
         NetworkMode: VPC
         NetworkModeConfig:
           Subnets: [!Ref FinanceSubnet]
-          SecurityGroups: [Fn::ImportValue: !Sub "${FoundationStack}-AgentSg"]
+          SecurityGroups: [!Ref FinanceSecurityGroup]
       LifecycleConfiguration:
         IdleRuntimeSessionTimeout: 300
         MaxLifetime: 3600
+      AuthorizerConfiguration:
+        CustomJWTAuthorizer:
+          DiscoveryUrl: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${Users}/.well-known/openid-configuration
+          AllowedClients: [!Ref UsersClient]
+          CustomClaims:
+            - InboundTokenClaimName: cognito:groups
+              InboundTokenClaimValueType: STRING_ARRAY
+              AuthorizingClaimMatchValue: {ClaimMatchOperator: CONTAINS, ClaimMatchValue: {MatchValueString: finance}}
+      RequestHeaderConfiguration: {RequestHeaderAllowlist: [Authorization]}
       EnvironmentVariables:
         AGENT_ROLE: finance
+        LAB_CHECKS: !Ref LabChecks
+        GUARDRAIL_ID: !Ref Guardrail
+        GUARDRAIL_VERSION: !GetAtt GuardrailVersion.Version
         MODEL_ID: !Ref ModelId
         AWS_REGION: !Ref AWS::Region
         NFS_SERVER:
@@ -128,7 +337,7 @@ Resources:
             Condition:
               StringEquals: {aws:SourceAccount: !Ref AWS::AccountId}
               ArnLike: {aws:SourceArn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*"}
-      ManagedPolicyArns: [!Ref RuntimePolicy]
+      ManagedPolicyArns: [!Ref MarketingPolicy]
   MarketingSubnet:
     Type: AWS::EC2::Subnet
     Properties:
@@ -136,7 +345,8 @@ Resources:
         Fn::ImportValue: !Sub "${FoundationStack}-VpcId"
       AvailabilityZone:
         Fn::ImportValue: !Sub "${FoundationStack}-Az"
-      CidrBlock: !Ref MarketingCidr
+      CidrBlock:
+        Fn::ImportValue: !Sub "${StorageStack}-MarketingCidr"
       Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-marketing"}]
   MarketingRoutes:
     Type: AWS::EC2::SubnetRouteTableAssociation
@@ -159,12 +369,24 @@ Resources:
         NetworkMode: VPC
         NetworkModeConfig:
           Subnets: [!Ref MarketingSubnet]
-          SecurityGroups: [Fn::ImportValue: !Sub "${FoundationStack}-AgentSg"]
+          SecurityGroups: [!Ref MarketingSecurityGroup]
       LifecycleConfiguration:
         IdleRuntimeSessionTimeout: 300
         MaxLifetime: 3600
+      AuthorizerConfiguration:
+        CustomJWTAuthorizer:
+          DiscoveryUrl: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${Users}/.well-known/openid-configuration
+          AllowedClients: [!Ref UsersClient]
+          CustomClaims:
+            - InboundTokenClaimName: cognito:groups
+              InboundTokenClaimValueType: STRING_ARRAY
+              AuthorizingClaimMatchValue: {ClaimMatchOperator: CONTAINS, ClaimMatchValue: {MatchValueString: marketing}}
+      RequestHeaderConfiguration: {RequestHeaderAllowlist: [Authorization]}
       EnvironmentVariables:
         AGENT_ROLE: marketing
+        LAB_CHECKS: !Ref LabChecks
+        GUARDRAIL_ID: !Ref Guardrail
+        GUARDRAIL_VERSION: !GetAtt GuardrailVersion.Version
         MODEL_ID: !Ref ModelId
         AWS_REGION: !Ref AWS::Region
         NFS_SERVER:
@@ -175,7 +397,7 @@ Outputs:
     Value: !GetAtt FinanceRuntime.AgentRuntimeArn
   MarketingRuntimeArn:
     Value: !GetAtt MarketingRuntime.AgentRuntimeArn
-  FinanceCidr:
-    Value: !Ref FinanceCidr
-  MarketingCidr:
-    Value: !Ref MarketingCidr
+  UserPoolId:
+    Value: !Ref Users
+  UserPoolClientId:
+    Value: !Ref UsersClient

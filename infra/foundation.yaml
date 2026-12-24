@@ -11,6 +11,9 @@ Parameters:
   SubnetCidr:
     Type: String
     Default: 10.42.1.0/24
+  S3PrefixListId:
+    Type: String
+    Description: The AWS-managed prefix list of S3 in this Region (scripts/deploy.sh looks it up)
 
 Resources:
   Vpc:
@@ -21,7 +24,9 @@ Resources:
       EnableDnsHostnames: true
       Tags: [{Key: Name, Value: !Ref AWS::StackName}]
 
-  # No internet or NAT gateway: agents reach only FSx and the endpoints below.
+  # No internet or NAT gateway: agents reach only FSx and the endpoints below. That alone does not keep data in:
+  # the endpoint policies below refuse other accounts' credentials and buckets, and the DNS firewall
+  # refuses names outside AWS, because a DNS lookup can carry data out as well.
   PrivateSubnet:
     Type: AWS::EC2::Subnet
     Properties:
@@ -44,11 +49,15 @@ Resources:
     Properties:
       GroupDescription: AgentCore Runtime sessions
       VpcId: !Ref Vpc
+      SecurityGroupEgress:
+        - {Description: Replaces the default rule that allows everything, IpProtocol: icmp, FromPort: -1, ToPort: -1, CidrIp: 127.0.0.1/32}
   OpsSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
       GroupDescription: ONTAP operations Lambda
       VpcId: !Ref Vpc
+      SecurityGroupEgress:
+        - {Description: Replaces the default rule that allows everything, IpProtocol: icmp, FromPort: -1, ToPort: -1, CidrIp: 127.0.0.1/32}
   FsxSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
@@ -76,6 +85,40 @@ Resources:
           FromPort: 443
           ToPort: 443
           CidrIp: !Ref VpcCidr
+  AgentToStorage:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties: {GroupId: !Ref AgentSecurityGroup, Description: NFS, IpProtocol: tcp, FromPort: 2049, ToPort: 2049, DestinationSecurityGroupId: !Ref FsxSecurityGroup}
+  AgentToEndpoints:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties: {GroupId: !Ref AgentSecurityGroup, Description: AWS services, IpProtocol: tcp, FromPort: 443, ToPort: 443, DestinationSecurityGroupId: !Ref EndpointSecurityGroup}
+  AgentToS3:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties: {GroupId: !Ref AgentSecurityGroup, Description: Image layers, IpProtocol: tcp, FromPort: 443, ToPort: 443, DestinationPrefixListId: !Ref S3PrefixListId}
+  OpsToStorage:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties: {GroupId: !Ref OpsSecurityGroup, Description: ONTAP REST, IpProtocol: tcp, FromPort: 443, ToPort: 443, DestinationSecurityGroupId: !Ref FsxSecurityGroup}
+  OpsToEndpoints:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties: {GroupId: !Ref OpsSecurityGroup, Description: AWS services, IpProtocol: tcp, FromPort: 443, ToPort: 443, DestinationSecurityGroupId: !Ref EndpointSecurityGroup}
+
+  AllowedNames:
+    Type: AWS::Route53Resolver::FirewallDomainList
+    Properties:
+      Name: !Sub ${AWS::StackName}-allowed
+      Domains: [!Sub "*.${AWS::Region}.amazonaws.com", !Sub "*.${AWS::Region}.vpce.amazonaws.com", "*.ec2.internal", "*.compute.internal"]
+  AllNames:
+    Type: AWS::Route53Resolver::FirewallDomainList
+    Properties: {Name: !Sub "${AWS::StackName}-all", Domains: ["*"]}
+  DnsRules:
+    Type: AWS::Route53Resolver::FirewallRuleGroup
+    Properties:
+      Name: !Sub ${AWS::StackName}-dns
+      FirewallRules:
+        - {Priority: 1, Action: ALLOW, FirewallDomainListId: !Ref AllowedNames, FirewallDomainRedirectionAction: TRUST_REDIRECTION_DOMAIN}
+        - {Priority: 2, Action: BLOCK, BlockResponse: NXDOMAIN, FirewallDomainListId: !Ref AllNames}
+  DnsFirewall:
+    Type: AWS::Route53Resolver::FirewallRuleGroupAssociation
+    Properties: {Name: !Sub "${AWS::StackName}-dns", FirewallRuleGroupId: !Ref DnsRules, VpcId: !Ref Vpc, Priority: 101}
 
   S3Endpoint:
     Type: AWS::EC2::VPCEndpoint
@@ -84,11 +127,26 @@ Resources:
       ServiceName: !Sub com.amazonaws.${AWS::Region}.s3
       VpcEndpointType: Gateway
       RouteTableIds: [!Ref RouteTable]
+      PolicyDocument: # only the bucket from which ECR serves image layers
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub arn:${AWS::Partition}:s3:::prod-${AWS::Region}-starport-layer-bucket/*
   EcrApiEndpoint:
     Type: AWS::EC2::VPCEndpoint
     Properties:
       VpcId: !Ref Vpc
       ServiceName: !Sub com.amazonaws.${AWS::Region}.ecr.api
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: "*"
+            Action: [ecr:GetAuthorizationToken, ecr:BatchCheckLayerAvailability, ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+            Resource: "*"
+            Condition: {StringEquals: {aws:PrincipalAccount: !Ref AWS::AccountId}}
       VpcEndpointType: Interface
       PrivateDnsEnabled: true
       SubnetIds: [!Ref PrivateSubnet]
@@ -102,6 +160,14 @@ Resources:
       SubnetIds: [!Ref PrivateSubnet]
       SecurityGroupIds: [!Ref EndpointSecurityGroup]
       ServiceName: !Sub com.amazonaws.${AWS::Region}.ecr.dkr
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: "*"
+            Action: [ecr:GetAuthorizationToken, ecr:BatchCheckLayerAvailability, ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+            Resource: "*"
+            Condition: {StringEquals: {aws:PrincipalAccount: !Ref AWS::AccountId}}
   LogsEndpoint:
     Type: AWS::EC2::VPCEndpoint
     Properties:
@@ -111,6 +177,14 @@ Resources:
       SubnetIds: [!Ref PrivateSubnet]
       SecurityGroupIds: [!Ref EndpointSecurityGroup]
       ServiceName: !Sub com.amazonaws.${AWS::Region}.logs
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: "*"
+            Action: logs:*
+            Resource: "*"
+            Condition: {StringEquals: {aws:PrincipalAccount: !Ref AWS::AccountId}}
   SecretsEndpoint:
     Type: AWS::EC2::VPCEndpoint
     Properties:
@@ -120,6 +194,14 @@ Resources:
       SubnetIds: [!Ref PrivateSubnet]
       SecurityGroupIds: [!Ref EndpointSecurityGroup]
       ServiceName: !Sub com.amazonaws.${AWS::Region}.secretsmanager
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: "*"
+            Action: secretsmanager:GetSecretValue
+            Resource: "*"
+            Condition: {StringEquals: {aws:PrincipalAccount: !Ref AWS::AccountId}}
   BedrockEndpoint:
     Type: AWS::EC2::VPCEndpoint
     Properties:
@@ -129,6 +211,14 @@ Resources:
       SubnetIds: [!Ref PrivateSubnet]
       SecurityGroupIds: [!Ref EndpointSecurityGroup]
       ServiceName: !Sub com.amazonaws.${AWS::Region}.bedrock-runtime
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: "*"
+            Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream, bedrock:ApplyGuardrail]
+            Resource: "*"
+            Condition: {StringEquals: {aws:PrincipalAccount: !Ref AWS::AccountId}}
 
   ArtifactBucket:
     Type: AWS::S3::Bucket
@@ -139,11 +229,26 @@ Resources:
         IgnorePublicAcls: true
         RestrictPublicBuckets: true
       LifecycleConfiguration:
-        Rules: [{Status: Enabled, ExpirationInDays: 30}]
+        Rules: [{Status: Enabled, ExpirationInDays: 30, NoncurrentVersionExpiration: {NoncurrentDays: 30}}]
+      VersioningConfiguration: {Status: Enabled}
+  ArtifactBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ArtifactBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: s3:*
+            Resource: [!GetAtt ArtifactBucket.Arn, !Sub "${ArtifactBucket.Arn}/*"]
+            Condition: {Bool: {aws:SecureTransport: "false"}}
   Repository:
     Type: AWS::ECR::Repository
     Properties:
       ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration: {ScanOnPush: true}
       EmptyOnDelete: true
 
   BuildRole:
@@ -193,7 +298,7 @@ Resources:
           - {Name: REPO, Value: !GetAtt Repository.RepositoryUri}
       Source:
         Type: S3
-        Location: !Sub ${ArtifactBucket}/agent.zip
+        Location: !Sub ${ArtifactBucket}/agent.zip # deploy.sh names the real file, which has a hash in its name
         BuildSpec: |
           version: 0.2
           phases:
@@ -228,6 +333,12 @@ Outputs:
   OpsSecurityGroupId:
     Value: !Ref OpsSecurityGroup
     Export: {Name: !Sub "${AWS::StackName}-OpsSg"}
+  EndpointSecurityGroupId:
+    Value: !Ref EndpointSecurityGroup
+    Export: {Name: !Sub "${AWS::StackName}-EndpointSg"}
+  S3PrefixListId:
+    Value: !Ref S3PrefixListId
+    Export: {Name: !Sub "${AWS::StackName}-S3PrefixList"}
   FsxSecurityGroupId:
     Value: !Ref FsxSecurityGroup
     Export: {Name: !Sub "${AWS::StackName}-FsxSg"}

@@ -1,12 +1,22 @@
 """ONTAP operations the agent must not be able to perform itself.
 
-Events: {"action": "configure"|"snapshot"|"restore"|"snapshots", "volume": "...", "snapshot": "..."}
-        {"action": "prepare-data"|"lock-data", "clients": {"finance": "<cidr>", "marketing": "<cidr>"}}
-        {"action": "agent-homes", "clients": {...}}
+One file, five Lambda functions. ACTIONS says what each may do, so that IAM can grant them separately:
+  access    secure-root, configure, prepare-data, lock-data, agent-homes, benchmark-open, benchmark-lock
+  snapshot  snapshot, snapshots
+  restore   restore
+  monitor   check-ransomware (on a schedule)
+  bootstrap svm-certificate: during setup only, and the only one that signs in to the file system as fsxadmin
+
+Events: {"action": "...", "volume": "...", "snapshot": "..."}. The caller names an action and at most a volume from
+the list for that action. Network ranges come from the configuration, never from the caller.
+The others sign in as vsadmin, which administers this storage virtual machine only, not the file system. Its endpoint
+uses a certificate that it signed itself, so they accept exactly the one that bootstrap read over the
+connection to the file system, which AWS certifies.
 """
 import base64
 import json
 import os
+import re
 import ssl
 import time
 import urllib.error
@@ -17,6 +27,15 @@ POLICY = "agents"
 AGENT_ID = 1000
 DATA_VOLUME = "dept_docs"
 DEPARTMENTS = {"finance": 2001, "marketing": 2002}
+HOMES = {f"{name}_home" for name in DEPARTMENTS}
+HOME_MBPS = 32  # so that one agent cannot take all the throughput of the file system
+VOLUMES = {  # what each action may touch
+    "configure": {"agent_ws", "golden"},
+    "benchmark-open": {"contract_docs"}, "benchmark-lock": {"contract_docs"},
+    "snapshot": {"agent_ws", "golden", DATA_VOLUME} | HOMES,
+    "snapshots": {"agent_ws", "golden", DATA_VOLUME} | HOMES,
+    "restore": {"agent_ws"} | HOMES,
+}
 _auth = None
 
 
@@ -30,6 +49,17 @@ def auth():
     return _auth
 
 
+def tls():
+    pinned = os.environ.get("SVM_CERTIFICATE")
+    if not pinned:  # the file system's own endpoint, with a certificate from AWS
+        return ssl.create_default_context(cafile=os.path.join(os.path.dirname(os.path.abspath(__file__)), "fsx-ca.pem"))
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False  # this one certificate is the only one accepted, whatever the host is called
+    context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+    context.load_verify_locations(cadata=base64.b64decode(pinned).decode())
+    return context
+
+
 def call(method, path, body=None, **query):
     url = f"https://{os.environ['ONTAP_HOST']}/api{path}"
     if query:
@@ -37,9 +67,8 @@ def call(method, path, body=None, **query):
     req = urllib.request.Request(
         url, method=method, data=json.dumps(body).encode() if body is not None else None,
         headers={"Authorization": f"Basic {auth()}", "Content-Type": "application/json"})
-    ca = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fsx-ca.pem")
     try:
-        with urllib.request.urlopen(req, timeout=30, context=ssl.create_default_context(cafile=ca)) as r:
+        with urllib.request.urlopen(req, timeout=30, context=tls()) as r:
             out = json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"ONTAP {method} {path}: {e.code} {e.read().decode()[:500]}") from None
@@ -91,19 +120,39 @@ def ensure_policy(name, rules):
     call("PATCH", f"{path}/{policy['id']}", {"rules": rules})
 
 
-def data_volume(clients, mode):
+def department_rules(write=False):
+    return [identity_rule(os.environ[f"{name.upper()}_CIDR"], uid, write) for name, uid in DEPARTMENTS.items()]
+
+
+def secure_root():
+    """Close the two doors that ONTAP leaves open by default.
+
+    Clients pass through the root folder to reach a volume, so they may read it, but nobody may write there.
+    The policy "default" loses its rules: a new volume then admits nobody until it gets its own policy.
+    """
+    path = "/storage/volumes"
+    root = call("GET", path, **{"svm.name": os.environ["SVM"], "is_svm_root": "true"})["records"][0]
+    ensure_policy("svm-root", [{
+        "clients": [{"match": os.environ["VPC_CIDR"]}, {"match": os.environ["MCP_CIDR"]}], "protocols": ["nfs4"],
+        "ro_rule": ["sys"], "rw_rule": ["never"], "superuser": ["none"], "anonymous_user": "65534"}])
+    call("PATCH", f"{path}/{root['uuid']}", {"nas": {"export_policy": {"name": "svm-root"}}})
+    ensure_policy("default", [])
+    policies = call("GET", path, **{"svm.name": os.environ["SVM"], "fields": "nas.export_policy.name"})["records"]
+    return {v["name"]: v["nas"]["export_policy"]["name"] for v in policies}
+
+
+def data_volume(mode):
     for name, uid in DEPARTMENTS.items():
         ensure("/name-services/unix-groups", name, {"id": uid})
         ensure("/name-services/unix-users", name, {"id": uid, "primary_gid": uid})
-    ensure_policy("dept-data", [platform_rule()] + [
-        identity_rule(clients[name], uid) for name, uid in DEPARTMENTS.items()])
+    ensure_policy("dept-data", [platform_rule()] + department_rules())
     path = volume_path(DATA_VOLUME)
     call("PATCH", path, {"nas": {"export_policy": {"name": "dept-data"},
                                  "uid": AGENT_ID, "gid": AGENT_ID, "unix_permissions": mode}})
     return call("GET", path, fields="nas")
 
 
-def agent_homes(clients):
+def agent_homes():
     """Each home is a clone of the golden volume that only its own agent can mount.
 
     Files from the golden volume belong to AGENT_ID, so the agent can read but not change them.
@@ -112,16 +161,26 @@ def agent_homes(clients):
     out = {}
     for name, uid in DEPARTMENTS.items():
         volume = policy = f"{name}_home"
-        ensure_policy(policy, [identity_rule(clients[name], uid, write=True)])
+        ensure_policy(policy, [identity_rule(os.environ[f"{name.upper()}_CIDR"], uid, write=True)])
         path = volume_path(volume)
         call("PATCH", path, {"nas": {"export_policy": {"name": policy},
-                                     "uid": AGENT_ID, "gid": AGENT_ID, "unix_permissions": 1777}})
+                                     "uid": AGENT_ID, "gid": AGENT_ID, "unix_permissions": 1777},
+                             "qos": {"policy": {"max_throughput_mbps": HOME_MBPS}}})
         enable_ransomware_protection(path)
-        info = call("GET", path, fields="nas.export_policy.name,anti_ransomware.state,clone.is_flexclone")
+        info = call("GET", path, fields="nas.export_policy.name,anti_ransomware.state,clone.is_flexclone,qos.policy")
         out[volume] = {"export_policy": info["nas"]["export_policy"]["name"],
                        "is_flexclone": info["clone"]["is_flexclone"],
-                       "anti_ransomware": info["anti_ransomware"]["state"]}
+                       "anti_ransomware": info["anti_ransomware"]["state"],
+                       "max_throughput_mbps": info.get("qos", {}).get("policy", {}).get("max_throughput_mbps")}
     return out
+
+
+def benchmark_volume(volume, write):
+    ensure_policy(volume, [identity_rule(os.environ["BENCHMARK_CIDR"], AGENT_ID, write),
+                           identity_rule(os.environ["MCP_CIDR"], AGENT_ID)])
+    path = volume_path(volume)
+    call("PATCH", path, {"nas": {"export_policy": {"name": volume}, "uid": AGENT_ID, "gid": AGENT_ID, "unix_permissions": 755}})
+    return {"volume": volume, "writable": write}
 
 
 def enable_ransomware_protection(path):
@@ -150,19 +209,58 @@ def restore(volume, name):
     return {"restored": name, "seconds": round(time.monotonic() - start, 2)}
 
 
+def svm_certificate():
+    name = os.environ["SVM"]
+    records = call("GET", "/security/certificates", type="server", fields="public_certificate,expiry_time,common_name,scope,svm.name")["records"]
+    own = [r for r in records if r["common_name"] == name and r.get("svm", {}).get("name", name) == name]
+    if not own:
+        raise RuntimeError(f"no certificate named {name}: " + json.dumps([{k: r.get(k) for k in ("common_name", "scope", "svm")} for r in records]))
+    newest = max(own, key=lambda r: r["expiry_time"])
+    return {"certificate": base64.b64encode(newest["public_certificate"].encode()).decode(), "expires": newest["expiry_time"]}
+
+
+def check_ransomware():
+    """Log a line that starts with RANSOMWARE_ALERT for each suspicious volume. A CloudWatch alarm watches for it."""
+    found = call("GET", "/storage/volumes", **{
+        "svm.name": os.environ["SVM"], "fields": "anti_ransomware.state,anti_ransomware.attack_probability"})["records"]
+    out = {}
+    for v in found:
+        arp = v.get("anti_ransomware", {})
+        out[v["name"]] = {"state": arp.get("state"), "attack_probability": arp.get("attack_probability")}
+        if arp.get("attack_probability") in ("low", "moderate", "high"):
+            print(f"RANSOMWARE_ALERT volume={v['name']} probability={arp['attack_probability']}")
+    return out
+
+
 def handler(event, _context):
-    action, volume = event["action"], event.get("volume", "agent_ws")
+    action = event["action"]
+    if action not in os.environ["ACTIONS"].split(","):
+        raise ValueError(f"this function does not perform {action!r}")
+    volume = event.get("volume")
+    if action in VOLUMES and volume not in VOLUMES[action]:
+        raise ValueError(f"{action} is not allowed on volume {volume!r}")
+    name = event.get("snapshot")
+    if action in ("snapshot", "restore") and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,80}", str(name or "")):
+        raise ValueError("invalid snapshot name")
+    print(json.dumps({"action": action, "volume": volume, "snapshot": name}))
+
+    if action == "svm-certificate":
+        return svm_certificate()
+    if action == "secure-root":
+        return secure_root()
     if action == "configure":
         return configure(volume)
     if action == "prepare-data":  # sticky and writable, so each owner can create its own folder
-        return data_volume(event["clients"], 1777)
+        return data_volume(1777)
     if action == "lock-data":
-        return data_volume(event["clients"], 755)
+        return data_volume(755)
     if action == "agent-homes":
-        return agent_homes(event["clients"])
+        return agent_homes()
+    if action in ("benchmark-open", "benchmark-lock"):  # writable only while the contracts are created
+        return benchmark_volume(volume, action == "benchmark-open")
+    if action == "check-ransomware":
+        return check_ransomware()
     if action == "snapshots":
         records = call("GET", f"{volume_path(volume)}/snapshots", fields="create_time")["records"]
         return [{"name": r["name"], "created": r["create_time"]} for r in records]
-    if action in ("snapshot", "restore"):
-        return {"snapshot": snapshot, "restore": restore}[action](volume, event["snapshot"])
-    raise ValueError(f"unknown action {action!r}")
+    return {"snapshot": snapshot, "restore": restore}[action](volume, name)

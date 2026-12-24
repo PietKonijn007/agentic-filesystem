@@ -51,6 +51,9 @@ th,td{text-align:start;vertical-align:top;padding:11px 14px 11px 0;border-bottom
 td:last-child{font-weight:600}
 figure{margin:22px auto}figure svg{display:block;width:100%;min-width:680px;height:auto}
 figcaption{color:var(--soft);font-size:15px;margin-top:8px}
+.wide{width:min(1480px,94vw);margin-inline:calc(50% - min(1480px,94vw)/2)}.wide svg{min-width:1080px}
+.wide figcaption{max-width:1160px;margin-inline:auto}
+.arch td:first-child{font-weight:600}.arch td:last-child{font-weight:400}.arch details>p{margin:0}
 .step{border-top:2px solid var(--ink);padding:24px 0 30px;display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:10px 48px}
 .step label{display:inline-flex;gap:10px;align-items:center;min-height:44px;font-size:15px;cursor:pointer}
 .step input{width:22px;height:22px;accent-color:#00a862}
@@ -75,7 +78,7 @@ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 <p id="say" aria-live="polite"></p>
 </div></div></div>
 
-<nav class="scroll" aria-label="Sections"><a href="#why">Why it matters</a><a href="#build">What you build</a><a href="#prepare">Prepare</a><a href="#setup">Set up</a><a href="#scenes">Run the scenes</a><a href="#cleanup">Clean up</a><a href="#trouble">Troubleshooting</a><a href="#files">Source files</a></nav>
+<nav class="scroll" aria-label="Sections"><a href="#why">Why it matters</a><a href="#build">What you build</a><a href="#architecture">Architecture</a><a href="#prepare">Prepare</a><a href="#setup">Set up</a><a href="#scenes">Run the scenes</a><a href="#cleanup">Clean up</a><a href="#trouble">Troubleshooting</a><a href="#files">Source files</a></nav>
 
 <!--STATUS-->
 
@@ -106,7 +109,7 @@ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 
 <section class="band mist" id="build"><div>
 <h2>What you will build</h2>
-<figure><div class="scroll"><svg viewBox="0 0 860 390" role="img" aria-label="The agent reaches the ONTAP volumes over NFS only. Each agent has its own home volume, cloned from the golden volume, and all agents share one documents volume. A separate Lambda holds the storage administrator rights." fill="none" stroke="currentColor" stroke-width="1.6" font-family="Inter,sans-serif" font-size="13">
+<figure><div class="scroll"><svg viewBox="0 0 860 390" role="img" aria-label="The agent reaches the ONTAP volumes over NFS only. Each agent has its own home volume, cloned from the golden volume, and all agents share one documents volume. Separate functions hold the storage administrator rights." fill="none" stroke="currentColor" stroke-width="1.6" font-family="Inter,sans-serif" font-size="13">
 <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor" stroke="none"/></marker></defs>
 <rect x="170" y="20" width="670" height="350" rx="8" stroke-dasharray="6 5"/>
 <rect x="15" y="80" width="110" height="70" rx="6"/><rect x="15" y="250" width="110" height="70" rx="6"/>
@@ -117,12 +120,13 @@ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 <g fill="currentColor" stroke="none"><text x="186" y="42">Private subnet, no internet access</text>
 <text x="70" y="112" text-anchor="middle">You, as the</text><text x="70" y="130" text-anchor="middle">agent's user</text><text x="70" y="282" text-anchor="middle">You, as the</text><text x="70" y="300" text-anchor="middle">operator</text>
 <text x="320" y="100" text-anchor="middle" font-weight="600">AgentCore Runtime</text><text x="320" y="122" text-anchor="middle">Finance and marketing</text><text x="320" y="140" text-anchor="middle">agents, built with LangChain</text>
-<text x="320" y="270" text-anchor="middle" font-weight="600">Operations Lambda</text><text x="320" y="292" text-anchor="middle">Snapshot and restore,</text><text x="320" y="310" text-anchor="middle">holds the admin secret</text>
+<text x="320" y="270" text-anchor="middle" font-weight="600">Operations functions</text><text x="320" y="292" text-anchor="middle">Snapshot and restore,</text><text x="320" y="310" text-anchor="middle">holds the admin secret</text>
 <text x="494" y="110" text-anchor="middle">NFS 4.1</text><text x="494" y="275" text-anchor="middle">ONTAP REST</text>
 <text x="687" y="88" text-anchor="middle" font-weight="600">FSx for NetApp ONTAP</text><text x="687" y="107" text-anchor="middle">SVM “agents”</text>
 <text x="687" y="151" text-anchor="middle">dept_docs: company data</text><text x="687" y="211" text-anchor="middle">golden: approved skills</text><text x="687" y="301" text-anchor="middle">One home per agent</text><text x="697" y="255">FlexClone</text></g></svg></div>
-<figcaption>Agents reach storage only through files. A fourth volume, agent_ws, serves the first exercises and is not drawn. Storage administration sits in a separate function whose password the agent has no permission to read.</figcaption></figure>
-<h3>Five design choices to notice</h3>
+<figcaption>Agents reach storage only through files. A fourth volume, agent_ws, serves the first exercises and is not drawn. Storage administration sits in separate functions whose password the agent has no permission to read.</figcaption></figure>
+<!--ARCHITECTURE-->
+<h3 style="margin-top:44px">Five design choices to notice</h3>
 <ul>
 <li><strong>The container mounts the volume itself.</strong> AgentCore platform version V2 allows this. AWS's own examples use EFS and S3 Files; this lab applies the same NFS method to FSx for ONTAP.</li>
 <li><strong>Root is squashed.</strong> Mounting needs root in the container, and root normally ignores file permissions. The export policy turns root into an anonymous user, and file work runs as user 1000.</li>
@@ -166,7 +170,8 @@ aws sts get-caller-identity   # check this is your sandbox account</code></pre>
 
 <article class="step"><header><h3>Create the network</h3><p>Private subnet, firewall rules, VPC endpoints, image registry and build project.</p><label><input type="checkbox" id="s-net"> Done</label></header><div>
 <pre class="cmd"><code>scripts/deploy.sh foundation</code></pre>
-<h4>What to look at</h4><p>In <code>infra/foundation.yaml</code>, find <code>FsxSecurityGroup</code>. It allows port 2049 (NFS) from agents and port 443 (administration) from the operations Lambda. Agents have no network path to storage administration.</p>
+<h4>What to look at</h4><p>In <code>infra/foundation.yaml</code>, find <code>FsxSecurityGroup</code>. It allows port 2049 (NFS) from agents and port 443 (administration) from the operations functions. Agents have no network path to storage administration.</p>
+<p>Then find <code>S3Endpoint</code> and <code>DnsRules</code>. A private subnet alone doesn't keep data in: in our first version, an agent container could still reach other people's S3 buckets and look up any internet name. The endpoint policies and the DNS firewall close both routes.</p>
 <h4>You are ready to continue when</h4><p>The command reports that the stack <code>agentic-fs-foundation</code> was created.</p></div></article>
 
 <article class="step"><header><h3>Build the container</h3><p>A small Linux image with an NFS client, a web server and the LangChain agent.</p><label><input type="checkbox" id="s-img"> Done</label></header><div>
@@ -174,27 +179,35 @@ aws sts get-caller-identity   # check this is your sandbox account</code></pre>
 <h4>What to look at</h4><p><code>agent/server.py</code> handles the mount as root. It then starts <code>agent/agent.py</code> (the LangChain agent) or <code>agent/fileops.py</code> (scripted checks) as user 1000.</p>
 <h4>You are ready to continue when</h4><p>The build ends with <code>SUCCEEDED</code>.</p></div></article>
 
-<article class="step"><header><h3>Create the storage</h3><p>FSx for ONTAP, two volumes and the operations Lambda. Billing starts here.</p><label><input type="checkbox" id="s-fsx"> Done</label></header><div>
+<article class="step"><header><h3>Create the storage</h3><p>FSx for ONTAP, two volumes and the operations functions. Billing starts here.</p><label><input type="checkbox" id="s-fsx"> Done</label></header><div>
 <pre class="cmd"><code>scripts/deploy.sh storage</code></pre>
-<h4>What to look at</h4><p>Creating the file system is the slowest step, often tens of minutes. The script then configures both volumes through the ONTAP REST API:</p>
-<ul><li>an export policy that admits only this VPC and squashes root</li><li>ownership of the volume by user 1000</li><li>Autonomous Ransomware Protection switched on</li></ul>
+<h4>What to look at</h4><p>Creating the file system is the slowest step, often tens of minutes. The script then closes the root folder of the storage virtual machine, and configures both volumes through the ONTAP REST API:</p>
+<ul><li>no agent can write to the root folder, and a new volume admits nobody until it has its own access rules</li><li>an export policy that admits only this VPC and squashes root</li><li>ownership of the volume by user 1000</li><li>Autonomous Ransomware Protection switched on</li></ul>
 <h4>You are ready to continue when</h4><p>The script prints the settings of both volumes, with export policy <code>agents</code> and <code>anti_ransomware</code> state <code>enabled</code>.</p></div></article>
 
 <article class="step"><header><h3>Deploy the agent runtime</h3><p>AgentCore Runtime in your VPC, on platform version V2.</p><label><input type="checkbox" id="s-run"> Done</label></header><div>
-<pre class="cmd"><code>scripts/deploy.sh runtime
+<pre class="cmd"><code>export LAB_CHECKS=on   # allows the scripted exercises in this workshop
+scripts/deploy.sh runtime
 scripts/deploy.sh status</code></pre>
-<h4>What to look at</h4><p>In <code>infra/runtime.yaml</code>, the role can pull one image repository and write logs. It has no storage administration rights and can't read the admin secret.</p>
+<h4>What to look at</h4><p>In <code>infra/runtime.yaml</code>, the role can pull one image repository and write logs. It has no storage administration rights and can't read the admin secret. <code>RuntimeAccess</code> stops everyone from opening a shell in the container.</p>
+<div class="warn"><p><strong>LAB_CHECKS is for this workshop only.</strong> It enables scripted actions that bypass the language model. Without it, an agent accepts only questions from signed-in users. You turn it off again at the end.</p></div>
 <h4>You are ready to continue when</h4><p>All three stacks show <code>CREATE_COMPLETE</code>.</p></div></article>
 
 <article class="step"><header><h3>Add company data and two agents</h3><p>A documents volume, a finance agent and a marketing agent.</p><label><input type="checkbox" id="s-data"> Done</label></header><div>
 <pre class="cmd"><code>scripts/deploy.sh data</code></pre>
 <h4>What to look at</h4><p>In <code>ops/handler.py</code>, compare <code>platform_rule</code> with <code>identity_rule</code>. The first trusts the user ID a client sends. The second replaces it with a fixed one. The script then creates 200 made-up contracts, a contract register, a spending policy, and payroll, budget and campaign files. Each department owns its folder.</p>
+<p>In <code>infra/data.yaml</code>, look at <code>Users</code> and <code>AuthorizerConfiguration</code>. Three made-up people can sign in: Fiona and Felix from finance, and Mara from marketing. AgentCore checks their token and group before a request reaches the agent. In production, use your own identity provider here.</p>
 <h4>You are ready to continue when</h4><p>The seed step reports 202 shared files, two finance files and one marketing file, and the last command prints export policy <code>dept-data</code>.</p></div></article>
 
 <article class="step"><header><h3>Give each agent a home</h3><p>Two clones of the golden volume, one per agent.</p><label><input type="checkbox" id="s-home"> Done</label></header><div>
 <pre class="cmd"><code>scripts/deploy.sh clone</code></pre>
-<h4>What to look at</h4><p>The script first publishes the skills to the golden volume, then clones it twice. In <code>ops/handler.py</code>, <code>agent_homes</code> gives each home its own export policy, which admits only that agent's subnet.</p>
+<h4>What to look at</h4><p>The script first publishes the skills to the golden volume, then clones it twice. In <code>ops/handler.py</code>, <code>agent_homes</code> gives each home its own export policy, which admits only that agent's subnet, and a throughput limit so that one agent can't slow down the others.</p>
 <h4>You are ready to continue when</h4><p>The script lists <code>finance_home</code> and <code>marketing_home</code>, both with <code>is_flexclone: true</code>.</p></div></article>
+
+<article class="step"><header><h3>Switch on the audit trail</h3><p>Records of who did what, and threat detection.</p><label><input type="checkbox" id="s-audit"> Done</label></header><div>
+<pre class="cmd"><code>scripts/deploy.sh security</code></pre>
+<h4>What to look at</h4><p><code>infra/security.yaml</code> records every call to an agent and to the storage functions in CloudTrail, logs network connections, and turns on GuardDuty for the account. If your account has GuardDuty already, run <code>GUARDDUTY=off scripts/deploy.sh security</code>. GuardDuty is billed after its trial.</p>
+<h4>You are ready to continue when</h4><p>The stack <code>agentic-fs-security</code> was created.</p></div></article>
 </div></section>
 
 <section class="band mist" id="scenes"><div>
@@ -230,7 +243,7 @@ scripts/demo.py agent read
 scripts/demo.py ops restore --snapshot before-rogue-run
 scripts/demo.py agent read</code></pre>
 <p>The first read shows no files. The second shows them all again. The restore also prints <code>seconds</code>. Ours took 1.2 seconds for a few small files; write down your own number.</p>
-<h4>What it proves</h4><p>Recovery is a storage operation, independent of the agent and its container. The agent can't cancel it, because only the Lambda holds the administrator password.</p>
+<h4>What it proves</h4><p>Recovery is a storage operation, independent of the agent and its container. The agent can't cancel it, because only the operations functions hold the storage administrator password.</p>
 <div class="warn"><p><strong>A restore reverts the whole volume.</strong> It affects every workspace in it and removes snapshots newer than the one you restore. In production, give each agent or team its own volume, as you will do for the finance and marketing agents.</p></div>
 <details><summary>Check yourself: who should take the snapshot?</summary><p>Something other than the agent. Use a schedule, the pipeline that starts the run, or Autonomous Ransomware Protection. This lab takes it by hand so that the result is predictable.</p></details></div></article>
 
@@ -259,7 +272,9 @@ scripts/demo.py agent survey --agent marketing</code></pre>
 <ol><li>Each agent role is a separate AgentCore runtime with its own IAM role and its own subnet. The agent can't change either.</li>
 <li>ONTAP's export policy ties each subnet to one user: finance to 2001, marketing to 2002. It ignores the user ID the client sends.</li>
 <li>Ordinary file permissions decide what that user may read.</li></ol>
-<p>IAM also controls who may call each agent. Without that, a marketing employee could simply ask the finance agent, so grant <code>bedrock-agentcore:InvokeAgentRuntime</code> per runtime.</p>
+<p>People need control too, or a marketing employee could simply ask the finance agent. Each agent accepts only users from its own group. Try it with Mara from marketing:</p>
+<pre class="cmd"><code>scripts/demo.py agent ask --agent finance --user mara --text "What is the payroll total?"</code></pre>
+<p>AgentCore refuses the request before it reaches the agent.</p>
 <h4>What it proves</h4><p>Agents can work on company data in place, under file permissions, with no tool server in between. The restriction holds even if the agent's code is compromised, because the decision is made in the storage system.</p>
 <div class="warn"><p><strong>The subnet is the identity here.</strong> Anything else placed in the finance subnet also becomes the finance user, so control who can deploy there. NFS traffic in this lab is not encrypted by the client. For identity tied to IAM, use S3 access points for FSx for ONTAP. For identity per user, use Kerberos or Active Directory.</p></div>
 <details><summary>Check yourself: why isn't a normal NFS mount enough?</summary><p>With standard NFS security, the client states its own user ID and the server believes it. Any process with root in its container can claim any ID. That is acceptable among trusted servers, but not for agents that run generated code.</p></details>
@@ -288,6 +303,9 @@ scripts/demo.py agent home --agent finance --home marketing_home</code></pre>
 <pre class="cmd"><code>scripts/demo.py agent ask --agent finance --thread followup --text "What did you find in your last contract review? Answer from memory."
 scripts/demo.py agent ask --agent finance --thread review --text "Which of those contracts costs the most per year?"</code></pre>
 <p>Each command starts a new session in a new microVM. The first opens a new conversation, so the agent can only know the answer from its memory files. The second continues the first conversation: <code>messages_loaded_from_state</code> is above zero, and the answer is contract 025 at 45,975.</p>
+<h4>Ask as a colleague</h4>
+<pre class="cmd"><code>scripts/demo.py agent ask --agent finance --user felix --thread review --text "What did you find in your last contract review? Answer from memory."</code></pre>
+<p>So far you were Fiona. Felix uses the same agent and even the same conversation name, but gets none of Fiona's memory or messages. The agent takes the user from the verified token, not from the request. This separation is made by the agent's program; ONTAP separates the agents from each other.</p>
 <h4>Let marketing use the same data</h4>
 <pre class="cmd"><code>scripts/demo.py agent ask --agent marketing --thread shared --text "How many contracts in /data/shared/contracts.csv expire in 2027, and what is their total annual value?"
 scripts/demo.py agent ask --agent marketing --thread review --text "Review our campaigns and save a report."</code></pre>
@@ -308,7 +326,8 @@ scripts/demo.py ops restore --volume finance_home --snapshot good-state
 scripts/demo.py agent home --agent finance
 scripts/demo.py agent home --agent marketing</code></pre>
 <p>Compare <code>facts</code> in the two finance listings. The false fact appears, then disappears. The report and earlier history are still there, and marketing hasn't changed. Our restore took 1.2 seconds.</p>
-<h4>What it proves</h4><p>With one volume per agent, you can undo one agent's mistake without touching the others or the company data.</p></div></article>
+<p>In the listing, each fact names the file or conversation it came from. That helps you find out where a wrong one started.</p>
+<h4>What it proves</h4><p>With one volume per agent, you can undo one agent's mistake without touching the others or the company data. The restore affects all users of that agent.</p></div></article>
 
 <article class="step"><header><span class="tag no">Next version: read only</span><h3>Is a file path cheaper than a tool call?</h3><p>Files compared with MCP.</p></header><div>
 <h4>Why it matters</h4><p>When an agent reads documents through a tool server, whole files often pass through the model's context, one call at a time. You pay for those tokens.</p>
@@ -317,12 +336,17 @@ scripts/demo.py agent home --agent marketing</code></pre>
 </div></section>
 
 <section class="band" id="cleanup"><div>
+<h2>Turn off the workshop exercises</h2>
+<p>If you keep the lab running, redeploy the agents without the scripted actions. They then accept only questions from signed-in users.</p>
+<pre class="cmd"><code>unset LAB_CHECKS
+scripts/deploy.sh runtime
+scripts/deploy.sh data</code></pre>
 <h2>Clean up to stop the charges</h2>
 <p>This deletes every stack and all data in them. The script asks you to type <code>destroy</code> first.</p>
 <pre class="cmd"><code>scripts/deploy.sh destroy</code></pre>
-<p>Then check two things. In our tests, AWS kept a final backup of every volume we deleted, and backups are billed. The script lists the FSx backups in the Region. Check which ones belong to this lab, then delete each with <code>aws fsx delete-backup --region us-east-1 --backup-id BACKUP_ID</code>. If the network stack fails to delete, AgentCore may still be releasing its network interfaces; wait and run the command again. FSx is deleted before the network, so its charges have already stopped by then.</p>
+<p>Then check two things. In our tests, AWS kept a final backup of every volume we deleted, and backups are billed. The script lists the FSx backups in the Region. Check which ones belong to this lab, then delete each with <code>aws fsx delete-backup --region us-east-1 --backup-id BACKUP_ID</code>. If the network stack fails to delete, AgentCore may still be releasing its network interfaces; wait and run the command again. FSx is deleted before the network, so its charges have already stopped by then. The bucket with the audit trail stays on purpose; delete it yourself when you no longer need it.</p>
 <h3 style="margin-top:36px">Before you take this to production</h3>
-<ul><li>Use a Multi-AZ file system. This lab uses one Availability Zone.</li><li>Give each agent or team its own volume, and each tenant its own storage virtual machine.</li><li>Connect Active Directory if your documents use Windows permissions.</li><li>Automate snapshots before risky runs, and send alerts to your security team.</li><li>Test your own workload for throughput and session start time. This lab measures neither at scale.</li></ul>
+<ul><li>Use a Multi-AZ file system. This lab uses one Availability Zone.</li><li>Give each agent or team its own volume, and each tenant its own storage virtual machine.</li><li>Connect Active Directory if your documents use Windows permissions.</li><li>Automate snapshots before risky runs. Set <code>ALERT_EMAIL</code> when you deploy the storage, so that ransomware alerts reach someone.</li><li>Copy backups to a separate AWS account. This lab keeps seven days of backups in the same account.</li><li>Decide whether file traffic needs client encryption, with Kerberos or IPsec.</li><li>Test your own workload for throughput and session start time. This lab measures neither at scale.</li></ul>
 </div></section>
 
 <section class="band mist" id="trouble"><div>

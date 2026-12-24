@@ -8,6 +8,11 @@ Parameters:
     Type: String
   ImageUri:
     Type: String
+  LabChecks:
+    Type: String
+    Default: "off"
+    AllowedValues: ["on", "off"]
+    Description: Switches on the scripted exercises. For the workshop only
 
 Resources:
   RuntimeRole:
@@ -39,7 +44,7 @@ Resources:
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:*
               - Effect: Allow
                 Action: [logs:CreateLogGroup, logs:DescribeLogStreams, logs:CreateLogStream, logs:PutLogEvents]
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/agentic_fs_probe-*
 
   Runtime:
     Type: AWS::BedrockAgentCore::Runtime
@@ -60,8 +65,16 @@ Resources:
         IdleRuntimeSessionTimeout: 300
         MaxLifetime: 3600
       EnvironmentVariables:
+        LAB_CHECKS: !Ref LabChecks
         NFS_SERVER:
           Fn::ImportValue: !Sub "${StorageStack}-NfsServer"
+  RuntimeAccess: # callers still need IAM permission; nobody gets a shell in the container
+    Type: AWS::BedrockAgentCore::ResourcePolicy
+    Properties:
+      ResourceArn: !GetAtt Runtime.AgentRuntimeArn
+      Policy: !Sub |
+        {"Version": "2012-10-17", "Statement": [
+          {"Sid": "NoShell", "Effect": "Deny", "Principal": "*", "Action": ["bedrock-agentcore:InvokeAgentRuntimeCommand", "bedrock-agentcore:InvokeAgentRuntimeCommandShell", "bedrock-agentcore:InvokeAgentRuntimeWithWebSocketStream"], "Resource": "${Runtime.AgentRuntimeArn}"}]}
 
 Outputs:
   RuntimeArn:

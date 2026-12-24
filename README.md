@@ -4,7 +4,9 @@ Demo of Option A from the white paper "The Agentic File System": agents on
 Amazon Bedrock AgentCore with durable, governed state on Amazon FSx for NetApp ONTAP.
 
 - [Design and demo plan](docs/design.md)
-- [Customer lab guide](docs/demo-guide.html), built by `scripts/build_guide.py`
+- [Customer lab guide](docs/demo-guide.html), built by `scripts/build_architecture.py` and then `scripts/build_guide.py`
+- Architecture as deployed: [PDF](docs/architecture.pdf), [web page](docs/architecture.html), [image for slides](docs/architecture.svg)
+- [Security review](docs/security-review.md)
 - [Verified facts and white paper corrections](docs/findings.md)
 
 Status: scenes 0 to 6 passed in AWS on 24 December 2026 (us-east-1, smallest system).
@@ -21,11 +23,38 @@ Needs the AWS CLI, credentials for the demo account, and `uv`. Region: us-east-1
     scripts/deploy.sh runtime      # AgentCore Runtime
     scripts/deploy.sh data         # documents volume, finance and marketing agents
     scripts/deploy.sh clone        # publishes skills, clones one home volume per agent
+    scripts/deploy.sh security     # audit trail, flow logs, GuardDuty, log retention
+
+`scripts/deploy.sh all` runs these seven steps in order and stops at the first failure.
+
+Settings, given as environment variables:
+
+| Variable | Used by | Meaning |
+|---|---|---|
+| `LAB_CHECKS=on` | runtime, data | Turns on the scripted exercises: `probe`, `append`, `read`, `wipe`, `survey`, `search`, `home`. Never use it with real data |
+| `ALERT_EMAIL` | storage | Address for ransomware alerts. AWS sends a confirmation link first |
+| `MODEL_ID` | data | Another Bedrock model with tool support |
+| `GUARDDUTY=off` | security | Use this when the account already has GuardDuty in this Region: AWS allows one detector |
+
+The account needs access to Amazon Nova Pro in Bedrock, and to Kimi K2.5 for the benchmark.
+
+### Benchmark: files against MCP (temporary)
+
+    scripts/deploy.sh benchmark         # contracts, benchmark agent, MCP server on AgentCore
+    scripts/deploy.sh benchmark-remote  # MCP servers in their own network
+    scripts/benchmark.py run --agents 30 --rounds 2 --out .build/results/run.json
+    scripts/benchmark.py details .build/results/run.json --folder .build/results
+    scripts/deploy.sh benchmark-delete
+
+Results so far are in `docs/benchmark/`.
+
+### Remove
 
     scripts/deploy.sh destroy      # deletes everything, including data
 
-Set `MODEL_ID` before the `data` step to use another Bedrock model with tool support.
 AWS keeps a final backup of each deleted volume; `destroy` lists the backups so you can delete them.
+The bucket with the audit trail also stays. A new deployment starts with new example data: conversations, memories,
+reports, users' passwords and snapshots of the old one are not brought back.
 
 ## Run
 

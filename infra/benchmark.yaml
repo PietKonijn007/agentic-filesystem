@@ -1,0 +1,218 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Agentic file system demo - files against MCP, measured with many agents. Delete it after the test
+
+Parameters:
+  FoundationStack:
+    Type: String
+  StorageStack:
+    Type: String
+  ImageUri:
+    Type: String
+  ModelId:
+    Type: String
+    Default: moonshotai.kimi-k2.5
+    Description: Bedrock model with tool use. Calls go to the model directly, without an inference profile
+  RemoteUrl:
+    Type: String
+    Default: ""
+    Description: Optional MCP server in another network (infra/mcp-remote.yaml)
+  RemoteTokenArn:
+    Type: String
+    Default: ""
+  RemoteCert:
+    Type: String
+    Default: ""
+
+Conditions:
+  HasRemote: !Not [!Equals [!Ref RemoteUrl, ""]]
+
+Resources:
+  Documents:
+    Type: AWS::FSx::Volume
+    Properties:
+      Name: contract_docs
+      VolumeType: ONTAP
+      OntapConfiguration:
+        StorageVirtualMachineId:
+          Fn::ImportValue: !Sub "${StorageStack}-SvmId"
+        JunctionPath: /contract_docs
+        SizeInMegabytes: "20480"
+        SecurityStyle: UNIX
+        SnapshotPolicy: none
+        StorageEfficiencyEnabled: "true"
+        TieringPolicy: {Name: NONE}
+
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId:
+        Fn::ImportValue: !Sub "${FoundationStack}-VpcId"
+      AvailabilityZone:
+        Fn::ImportValue: !Sub "${FoundationStack}-Az"
+      CidrBlock:
+        Fn::ImportValue: !Sub "${StorageStack}-BenchmarkCidr"
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}"}]
+  Routes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref Subnet
+      RouteTableId:
+        Fn::ImportValue: !Sub "${FoundationStack}-RouteTableId"
+  EndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: AgentCore endpoint, used by agents to reach the MCP server
+      VpcId:
+        Fn::ImportValue: !Sub "${FoundationStack}-VpcId"
+      SecurityGroupIngress:
+        - Description: HTTPS from the benchmark agents
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp:
+            Fn::ImportValue: !Sub "${StorageStack}-BenchmarkCidr"
+  AgentToMcp:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId:
+        Fn::ImportValue: !Sub "${FoundationStack}-AgentSg"
+      Description: AgentCore, for the MCP server
+      IpProtocol: tcp
+      FromPort: 443
+      ToPort: 443
+      DestinationSecurityGroupId: !Ref EndpointSecurityGroup
+  AgentCoreEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId:
+        Fn::ImportValue: !Sub "${FoundationStack}-VpcId"
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.bedrock-agentcore
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref Subnet]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: "*"
+            Action: bedrock-agentcore:InvokeAgentRuntime
+            Resource: "*"
+            Condition: {StringEquals: {aws:PrincipalAccount: !Ref AWS::AccountId}}
+
+  BasePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: Pull the image and write logs
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: ecr:GetAuthorizationToken
+            Resource: "*"
+          - Effect: Allow
+            Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+            Resource:
+              Fn::ImportValue: !Sub "${FoundationStack}-RepoArn"
+          - Effect: Allow
+            Action: logs:DescribeLogGroups
+            Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:*
+          - Effect: Allow
+            Action: [logs:CreateLogGroup, logs:DescribeLogStreams, logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/agentic_fs_bench_*
+  McpRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: bedrock-agentcore.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {aws:SourceAccount: !Ref AWS::AccountId}
+              ArnLike: {aws:SourceArn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*"}
+      ManagedPolicyArns: [!Ref BasePolicy]
+  AgentRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: bedrock-agentcore.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {aws:SourceAccount: !Ref AWS::AccountId}
+              ArnLike: {aws:SourceArn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*"}
+      ManagedPolicyArns: [!Ref BasePolicy]
+      Policies:
+        - PolicyName: agent
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: bedrock-agentcore:InvokeAgentRuntime
+                Resource: [!GetAtt McpRuntime.AgentRuntimeArn, !Sub "${McpRuntime.AgentRuntimeArn}/*"]
+              - Effect: Allow
+                Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+                Resource: !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}::foundation-model/${ModelId}
+              - Fn::If:
+                  - HasRemote
+                  - {Effect: Allow, Action: secretsmanager:GetSecretValue, Resource: !Ref RemoteTokenArn}
+                  - !Ref AWS::NoValue
+
+  McpRuntime:
+    Type: AWS::BedrockAgentCore::Runtime
+    DependsOn: Routes
+    Properties:
+      AgentRuntimeName: agentic_fs_bench_mcp
+      Description: MCP server over the contract documents
+      PlatformVersion: V2
+      RoleArn: !GetAtt McpRole.Arn
+      AgentRuntimeArtifact:
+        ContainerConfiguration: {ContainerUri: !Ref ImageUri}
+      ProtocolConfiguration: MCP
+      NetworkConfiguration:
+        NetworkMode: VPC
+        NetworkModeConfig:
+          Subnets: [!Ref Subnet]
+          SecurityGroups: [Fn::ImportValue: !Sub "${FoundationStack}-AgentSg"]
+      LifecycleConfiguration: {IdleRuntimeSessionTimeout: 600, MaxLifetime: 3600}
+      EnvironmentVariables:
+        MODE: mcp
+        NFS_SERVER:
+          Fn::ImportValue: !Sub "${StorageStack}-NfsServer"
+  AgentRuntime:
+    Type: AWS::BedrockAgentCore::Runtime
+    DependsOn: AgentCoreEndpoint
+    Properties:
+      AgentRuntimeName: agentic_fs_bench_agent
+      Description: Contract agent that reads files over NFS or through the MCP server
+      PlatformVersion: V2
+      RoleArn: !GetAtt AgentRole.Arn
+      AgentRuntimeArtifact:
+        ContainerConfiguration: {ContainerUri: !Ref ImageUri}
+      ProtocolConfiguration: HTTP
+      NetworkConfiguration:
+        NetworkMode: VPC
+        NetworkModeConfig:
+          Subnets: [!Ref Subnet]
+          SecurityGroups: [Fn::ImportValue: !Sub "${FoundationStack}-AgentSg"]
+      LifecycleConfiguration: {IdleRuntimeSessionTimeout: 600, MaxLifetime: 3600}
+      EnvironmentVariables:
+        MODE: agent
+        MODEL_ID: !Ref ModelId
+        AWS_REGION: !Ref AWS::Region
+        MCP_RUNTIME_ARN: !GetAtt McpRuntime.AgentRuntimeArn
+        REMOTE_MCP_URL: !If [HasRemote, !Ref RemoteUrl, !Ref AWS::NoValue]
+        REMOTE_TOKEN_ARN: !If [HasRemote, !Ref RemoteTokenArn, !Ref AWS::NoValue]
+        REMOTE_CERT: !If [HasRemote, !Ref RemoteCert, !Ref AWS::NoValue]
+        NFS_SERVER:
+          Fn::ImportValue: !Sub "${StorageStack}-NfsServer"
+
+Outputs:
+  AgentRuntimeArn:
+    Value: !GetAtt AgentRuntime.AgentRuntimeArn
+  McpRuntimeArn:
+    Value: !GetAtt McpRuntime.AgentRuntimeArn

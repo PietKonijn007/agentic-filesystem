@@ -1,4 +1,9 @@
-"""AgentCore HTTP server: mounts ONTAP volumes as root, does file work as uid 1000."""
+"""AgentCore HTTP server: mounts ONTAP volumes as root, does file work as uid 1000.
+
+An agent accepts one action, `ask`, from a signed-in user. The scripted checks of the lab bypass the model,
+so they work only when the stack was deployed with LAB_CHECKS=on. Never use that setting with real data.
+"""
+import base64
 import json
 import os
 import re
@@ -19,6 +24,15 @@ DATA_VOLUME = "dept_docs"
 HOME_ACTIONS = {"publish", "home"}  # skills, and an agent's own memory, context and state
 AGENT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "agent.py")
 AGENT_ID = 1000
+LAB_CHECKS = os.environ.get("LAB_CHECKS") == "on"
+ROLE = os.environ.get("AGENT_ROLE", "")  # empty on the platform runtime
+if ROLE:
+    ALLOWED = {"ask"} | ({"survey", "search", "home"} if LAB_CHECKS else set())
+else:  # the platform runtime loads data; it cannot act as an agent
+    ALLOWED = {"seed", "publish"} | (ACTIONS | {"survey", "search"} if LAB_CHECKS else set())
+MAX_BODY = 64 * 1024
+MAX_TASK = 8000
+asks = threading.BoundedSemaphore(4)  # model runs at the same time in one session
 FILEOPS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fileops.py")
 mount_lock = threading.Lock()
 client_id = None
@@ -54,6 +68,24 @@ def ensure_mounted(volume):
         return target, round(time.monotonic() - start, 3)
 
 
+def signed_in_user(headers):
+    """Return the user ID from the caller's token.
+
+    AgentCore has already checked the signature, the issuer, the client and the group (see AuthorizerConfiguration
+    in infra/data.yaml), and is the only way to reach this server. The group is checked again as a second barrier.
+    """
+    scheme, _, token = (headers.get("Authorization") or "").partition(" ")
+    try:
+        part = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+    except (IndexError, ValueError):
+        raise PermissionError("sign in first") from None
+    user = str(claims.get("sub", ""))
+    if scheme.lower() != "bearer" or ROLE not in claims.get("cognito:groups", []) or not re.fullmatch(r"[0-9a-f-]{36}", user):
+        raise PermissionError("this user may not use this agent")
+    return user
+
+
 def run_fileop(args, as_root=False, uid=AGENT_ID):
     ids = {} if as_root else {"user": uid, "group": uid, "extra_groups": []}
     result = subprocess.run([sys.executable, FILEOPS, *args], capture_output=True,
@@ -76,42 +108,49 @@ def handle_data(action, payload):
             "result": run_fileop(args, uid=uid)}
 
 
-def handle_home(action, payload):
-    role = os.environ.get("AGENT_ROLE", "platform")
+def handle_home(action, payload, user):
+    role = ROLE or "platform"
     volume = "golden" if action == "publish" else payload.get("home") or f"{role}_home"
     if volume not in VOLUMES:
         raise ValueError("this agent has no home volume")
     target, _ = ensure_mounted(volume)
-    return {"agent": role, "volume": volume, "result": run_fileop([action, target])}
+    return {"agent": role, "volume": volume, "result": run_fileop([action, target] + ([user] if action == "home" else []))}
 
 
-def handle_ask(payload):
-    """Run the LangChain agent as uid 1000, on its own home and the shared data volume."""
-    role = os.environ.get("AGENT_ROLE")
+def handle_ask(payload, user):
+    """Run the LangChain agent as uid 1000, on this user's part of its home and the shared data volume."""
+    role = ROLE
     task, thread = str(payload.get("text", "")).strip(), payload.get("thread") or "main"
-    if not role:
-        raise ValueError("this runtime is the platform tool, not an agent; use finance or marketing")
-    if not task or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", thread):
-        raise ValueError("ask needs a text and a valid conversation name")
+    if not task or len(task) > MAX_TASK or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", thread):
+        raise ValueError("ask needs a text of at most 8,000 characters and a valid conversation name")
     home, _ = ensure_mounted(f"{role}_home")
     data, _ = ensure_mounted(DATA_VOLUME)
+    keep = {k: v for k, v in os.environ.items() if k in ("PATH", "MODEL_ID", "GUARDRAIL_ID", "GUARDRAIL_VERSION") or k.startswith("AWS_")}
     result = subprocess.run(
         [sys.executable, AGENT], text=True, capture_output=True, timeout=600,
-        input=json.dumps({"role": role, "home": home, "data": data, "task": task, "thread": thread}),
-        env={**os.environ, "HOME": "/tmp"}, user=AGENT_ID, group=AGENT_ID, extra_groups=[])
+        input=json.dumps({"role": role, "home": home, "user": user, "data": data, "task": task, "thread": thread}),
+        env={**keep, "HOME": "/tmp"}, user=AGENT_ID, group=AGENT_ID, extra_groups=[])
     if not result.stdout.strip():
         raise RuntimeError(result.stderr.strip()[-500:])
     return {"agent": role, "client": client_id, "result": json.loads(result.stdout.strip().splitlines()[-1])}
 
 
-def handle(payload):
+def handle(payload, headers):
     action = payload.get("action", "probe")
+    if action not in ALLOWED:
+        raise PermissionError("this action is not available here")
+    user = signed_in_user(headers) if ROLE else None
     if action in DATA_ACTIONS:
         return handle_data(action, payload)
     if action == "ask":
-        return handle_ask(payload)
+        if not asks.acquire(blocking=False):
+            raise ValueError("too many questions at the same time in this session")
+        try:
+            return handle_ask(payload, user)
+        finally:
+            asks.release()
     if action in HOME_ACTIONS:
-        return handle_home(action, payload)
+        return handle_home(action, payload, user)
     volume = payload.get("volume", "agent_ws")
     workspace = payload.get("workspace", "demo")
     if action not in ACTIONS or volume not in VOLUMES:
@@ -148,11 +187,16 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/invocations":
             return self.send_error(404)
         try:
-            raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-            self.reply(handle(json.loads(raw or b"{}")))
-        except Exception as e:
-            print(f"error: {type(e).__name__}: {e}")
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 <= size <= MAX_BODY:
+                raise ValueError("the request is too large")
+            self.reply(handle(json.loads(self.rfile.read(size) or b"{}"), self.headers))
+        except (ValueError, PermissionError) as e:  # written for the caller
             self.reply({"error": f"{type(e).__name__}: {e}"})
+        except Exception as e:  # details go to the log, which the caller cannot read
+            reference = uuid.uuid4().hex[:12]
+            print(f"error {reference}: {type(e).__name__}: {e}", flush=True)
+            self.reply({"error": f"{type(e).__name__}: {e}" if LAB_CHECKS else f"internal error, reference {reference}"})
 
 
 if __name__ == "__main__":

@@ -1,0 +1,230 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Agentic file system demo - an MCP server in its own network, reading the same contracts. Delete it after the test
+
+Parameters:
+  FoundationStack:
+    Type: String
+  StorageStack:
+    Type: String
+  ImageUri:
+    Type: String
+  TlsSecretArn:
+    Type: String
+    Description: Secret with the server's certificate and private key (made by scripts/deploy.sh)
+  NfsAddress:
+    Type: String
+    Description: IP address of the storage virtual machine; its DNS name resolves only in the network of the agents
+  VpcCidr:
+    Type: String
+    Default: 10.43.0.0/16
+  InstanceType:
+    Type: String
+    Default: c7g.2xlarge
+  Ami:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-6.18-arm64
+
+Resources:
+  # Another team's network: it has its own internet access, and is peered with the network of the agents.
+  # Peering does not pass traffic on, so agents cannot use this internet access.
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{Key: Name, Value: !Ref AWS::StackName}]
+  Gateway:
+    Type: AWS::EC2::InternetGateway
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: {VpcId: !Ref Vpc, InternetGatewayId: !Ref Gateway}
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone:
+        Fn::ImportValue: !Sub "${FoundationStack}-Az"
+      CidrBlock:
+        Fn::ImportValue: !Sub "${StorageStack}-McpCidr"
+      MapPublicIpOnLaunch: true
+      Tags: [{Key: Name, Value: !Ref AWS::StackName}]
+  Peering:
+    Type: AWS::EC2::VPCPeeringConnection
+    Properties:
+      VpcId: !Ref Vpc
+      PeerVpcId:
+        Fn::ImportValue: !Sub "${FoundationStack}-VpcId"
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties: {VpcId: !Ref Vpc}
+  SubnetRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: {SubnetId: !Ref Subnet, RouteTableId: !Ref RouteTable}
+  ToInternet:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties: {RouteTableId: !Ref RouteTable, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref Gateway}
+  ToAgents:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId: !Ref RouteTable
+      DestinationCidrBlock:
+        Fn::ImportValue: !Sub "${FoundationStack}-VpcCidr"
+      VpcPeeringConnectionId: !Ref Peering
+  FromAgents:
+    Type: AWS::EC2::Route
+    Properties:
+      RouteTableId:
+        Fn::ImportValue: !Sub "${FoundationStack}-RouteTableId"
+      DestinationCidrBlock: !Ref VpcCidr
+      VpcPeeringConnectionId: !Ref Peering
+
+  BalancerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: MCP load balancer, open to the benchmark agents only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - Description: MCP over TLS
+          IpProtocol: tcp
+          FromPort: 8443
+          ToPort: 8443
+          CidrIp:
+            Fn::ImportValue: !Sub "${StorageStack}-BenchmarkCidr"
+  ServerSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: MCP servers, open to the load balancer only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {Description: MCP over TLS, IpProtocol: tcp, FromPort: 8443, ToPort: 8443, SourceSecurityGroupId: !Ref BalancerSecurityGroup}
+  StorageFromServers:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId:
+        Fn::ImportValue: !Sub "${FoundationStack}-FsxSg"
+      Description: NFS from the separate MCP servers
+      IpProtocol: tcp
+      FromPort: 2049
+      ToPort: 2049
+      CidrIp:
+        Fn::ImportValue: !Sub "${StorageStack}-McpCidr"
+  AgentsToBalancer:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId:
+        Fn::ImportValue: !Sub "${FoundationStack}-AgentSg"
+      Description: The separate MCP server
+      IpProtocol: tcp
+      FromPort: 8443
+      ToPort: 8443
+      CidrIp:
+        Fn::ImportValue: !Sub "${StorageStack}-McpCidr"
+
+  Token: # the agents show this to the server
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Token that the MCP server asks for
+      GenerateSecretString: {PasswordLength: 48, ExcludePunctuation: true}
+  ServerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{Effect: Allow, Principal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}]
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"]
+      Policies:
+        - PolicyName: server
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: ecr:GetAuthorizationToken, Resource: "*"}
+              - Effect: Allow
+                Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+                Resource:
+                  Fn::ImportValue: !Sub "${FoundationStack}-RepoArn"
+              - {Effect: Allow, Action: secretsmanager:GetSecretValue, Resource: [!Ref Token, !Ref TlsSecretArn]}
+  ServerProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: {Roles: [!Ref ServerRole]}
+  Template:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref Ami
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile: {Arn: !GetAtt ServerProfile.Arn}
+        SecurityGroupIds: [!Ref ServerSecurityGroup]
+        MetadataOptions: {HttpTokens: required}
+        BlockDeviceMappings: [{DeviceName: /dev/xvda, Ebs: {VolumeSize: 20, VolumeType: gp3, Encrypted: true}}]
+        TagSpecifications: [{ResourceType: instance, Tags: [{Key: Name, Value: !Ref AWS::StackName}]}]
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            set -x
+            start() {
+              set -e
+              dnf install -y docker nfs-utils jq iproute-tc aws-cfn-bootstrap "kernel6.18-modules-extra-$(uname -r)"
+              modprobe sch_netem # simulates network distance
+              mkdir -p /srv/docs /srv/tls
+              mount -t nfs -o ro,nfsvers=4.1,proto=tcp,hard,nosuid,nodev,noexec ${NfsAddress}:/contract_docs /srv/docs
+              systemctl enable --now docker
+              set +x
+              tls=$(aws secretsmanager get-secret-value --region ${AWS::Region} --secret-id ${TlsSecretArn} --query SecretString --output text)
+              jq -r .cert <<<"$tls" >/srv/tls/cert.pem; jq -r .key <<<"$tls" >/srv/tls/key.pem
+              aws secretsmanager get-secret-value --region ${AWS::Region} --secret-id ${Token} --query SecretString --output text >/srv/tls/token
+              chown -R 1000:1000 /srv/tls; chmod 700 /srv/tls; chmod 600 /srv/tls/*
+              set -x
+              aws ecr get-login-password --region ${AWS::Region} | docker login --username AWS --password-stdin "$(cut -d/ -f1 <<<${ImageUri})"
+              docker run -d --name mcp --restart always --network host --user 1000:1000 --cap-drop ALL --read-only --tmpfs /tmp \
+                -v /srv/docs:/docs:ro -v /srv/tls:/tls:ro -e MODE=mcp -e DATA_DIR=/docs -e PORT=8443 -e TLS_DIR=/tls -e WORKERS="$(nproc)" ${ImageUri}
+              for i in $(seq 30); do curl -fsk https://localhost:8443/ping && return 0; sleep 2; done
+              return 1
+            }
+            ( start ); result=$?
+            /opt/aws/bin/cfn-signal -e $result --stack ${AWS::StackName} --resource Servers --region ${AWS::Region}
+  Servers:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: [ToInternet, ToAgents, FromAgents, StorageFromServers]
+    CreationPolicy: {ResourceSignal: {Count: 2, Timeout: PT15M}}
+    UpdatePolicy:
+      AutoScalingRollingUpdate: {MinInstancesInService: 0, MaxBatchSize: 2, PauseTime: PT15M, WaitOnResourceSignals: true}
+    Properties:
+      MinSize: "2"
+      MaxSize: "2"
+      LaunchTemplate: {LaunchTemplateId: !Ref Template, Version: !GetAtt Template.LatestVersionNumber}
+      VPCZoneIdentifier: [!Ref Subnet]
+      TargetGroupARNs: [!Ref Targets]
+  Targets:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      Protocol: TCP
+      Port: 8443
+      HealthCheckIntervalSeconds: 10
+      TargetGroupAttributes:
+        - {Key: preserve_client_ip.enabled, Value: "false"}
+        - {Key: deregistration_delay.timeout_seconds, Value: "10"}
+  Balancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Type: network
+      Scheme: internal
+      Subnets: [!Ref Subnet]
+      SecurityGroups: [!Ref BalancerSecurityGroup]
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref Balancer
+      Protocol: TCP
+      Port: 8443
+      DefaultActions: [{Type: forward, TargetGroupArn: !Ref Targets}]
+
+Outputs:
+  Url:
+    Value: !Sub https://${Balancer.DNSName}:8443/mcp
+  TokenArn:
+    Value: !Ref Token
+  GroupName:
+    Value: !Ref Servers
