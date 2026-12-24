@@ -1,0 +1,126 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Agentic file system demo - FSx for ONTAP and its operations Lambda (bills hourly while it exists)
+
+Parameters:
+  FoundationStack:
+    Type: String
+  OpsCodeBucket:
+    Type: String
+  OpsCodeKey:
+    Type: String
+
+Resources:
+  AdminSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: fsxadmin credentials, readable by the ops Lambda only
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"fsxadmin"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+        RequireEachIncludedType: true
+
+  FileSystem:
+    Type: AWS::FSx::FileSystem
+    Properties:
+      FileSystemType: ONTAP
+      StorageCapacity: 1024
+      StorageType: SSD
+      SubnetIds: [Fn::ImportValue: !Sub "${FoundationStack}-SubnetId"]
+      SecurityGroupIds: [Fn::ImportValue: !Sub "${FoundationStack}-FsxSg"]
+      OntapConfiguration:
+        DeploymentType: SINGLE_AZ_1
+        ThroughputCapacity: 128
+        AutomaticBackupRetentionDays: 0
+        FsxAdminPassword: !Sub "{{resolve:secretsmanager:${AdminSecret}:SecretString:password}}"
+      Tags: [{Key: Name, Value: !Ref AWS::StackName}]
+  Svm:
+    Type: AWS::FSx::StorageVirtualMachine
+    Properties:
+      FileSystemId: !Ref FileSystem
+      Name: agents
+      RootVolumeSecurityStyle: UNIX
+
+  AgentWorkspace:
+    Type: AWS::FSx::Volume
+    Properties:
+      Name: agent_ws
+      VolumeType: ONTAP
+      OntapConfiguration:
+        StorageVirtualMachineId: !Ref Svm
+        JunctionPath: /agent_ws
+        SizeInMegabytes: "20480"
+        SecurityStyle: UNIX
+        SnapshotPolicy: default
+        StorageEfficiencyEnabled: "true"
+        TieringPolicy: {Name: NONE}
+  Golden:
+    Type: AWS::FSx::Volume
+    Properties:
+      Name: golden
+      VolumeType: ONTAP
+      OntapConfiguration:
+        StorageVirtualMachineId: !Ref Svm
+        JunctionPath: /golden
+        SizeInMegabytes: "20480"
+        SecurityStyle: UNIX
+        SnapshotPolicy: default
+        StorageEfficiencyEnabled: "true"
+        TieringPolicy: {Name: NONE}
+
+  OpsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole
+      Policies:
+        - PolicyName: read-admin-secret
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref AdminSecret
+  OpsFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: Configure, snapshot and restore ONTAP volumes over the REST API
+      Runtime: python3.12
+      Architectures: [arm64]
+      Handler: handler.handler
+      Role: !GetAtt OpsRole.Arn
+      Timeout: 180
+      MemorySize: 256
+      Code: {S3Bucket: !Ref OpsCodeBucket, S3Key: !Ref OpsCodeKey}
+      VpcConfig:
+        SubnetIds: [Fn::ImportValue: !Sub "${FoundationStack}-SubnetId"]
+        SecurityGroupIds: [Fn::ImportValue: !Sub "${FoundationStack}-OpsSg"]
+      Environment:
+        Variables:
+          ONTAP_HOST: !Sub management.${FileSystem}.fsx.${AWS::Region}.amazonaws.com
+          SECRET_ARN: !Ref AdminSecret
+          SVM: agents
+          CLIENT_CIDR:
+            Fn::ImportValue: !Sub "${FoundationStack}-VpcCidr"
+
+Outputs:
+  FileSystemId:
+    Value: !Ref FileSystem
+  SvmId:
+    Value: !Ref Svm
+    Export: {Name: !Sub "${AWS::StackName}-SvmId"}
+  GoldenVolumeId:
+    Value: !Ref Golden
+    Export: {Name: !Sub "${AWS::StackName}-GoldenVolumeId"}
+  NfsServer:
+    Value: !Sub ${Svm}.${FileSystem}.fsx.${AWS::Region}.amazonaws.com
+    Export: {Name: !Sub "${AWS::StackName}-NfsServer"}
+  OpsFunctionName:
+    Value: !Ref OpsFunction

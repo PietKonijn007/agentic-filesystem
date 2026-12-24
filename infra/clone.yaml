@@ -1,0 +1,20 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Agentic file system demo - agent workspace as a FlexClone of the golden volume
+
+Parameters:
+  StorageStack:
+    Type: String
+
+Resources:
+  AgentClone:
+    Type: AWS::FSx::Volume
+    Properties:
+      Name: agent_clone
+      VolumeType: ONTAP
+      OntapConfiguration:
+        StorageVirtualMachineId:
+          Fn::ImportValue: !Sub "${StorageStack}-SvmId"
+        JunctionPath: /agent_clone
+        CloneConfiguration:
+          ParentVolumeId:
+            Fn::ImportValue: !Sub "${StorageStack}-GoldenVolumeId"
