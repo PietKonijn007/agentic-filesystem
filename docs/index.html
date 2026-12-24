@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agentic file system</title>
+<meta name="description" content="A workshop, a business case and an architecture for AI agents that keep their work on Amazon FSx for NetApp ONTAP.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e6f2eb);--line:light-dark(#c5dfd2,#28483a);--link:light-dark(#00693d,#4fd79b)}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;line-height:1.1;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,52px);margin:0 0 16px}h2{font-size:26px;margin:0 0 8px}p{margin:0 0 12px;max-width:62ch}a{color:var(--link)}
+header,main{padding:clamp(32px,5vw,64px) max(5vw,16px)}header>*,main>*{max-width:1100px;margin-inline:auto}
+header{background:#00a862;color:#07130d}header p{font-size:18px;max-width:none}header p span{display:block;max-width:62ch}
+section{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:8px 48px;padding:26px 0;border-top:2px solid var(--ink)}
+a:focus-visible{outline:3px solid var(--ink);outline-offset:2px}@media(max-width:700px){section{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header><h1>Give AI agents a file system they can rely on</h1>
+<p><span>A hands-on lab with agents on Amazon Bedrock AgentCore and their data on Amazon FSx for NetApp ONTAP, with everything we measured.</span></p></header>
+<main>
+<section><h2><a href="demo-guide.html">Workshop guide</a></h2><div><p>Build the lab in your own AWS account in seven steps, then run eight scenes: from a first mount to undoing an agent's mistake and comparing files with MCP. You can also read it without an account, with our results.</p></div></section>
+<section><h2><a href="business-case.html">Business case</a></h2><div><p>300 agents answer questions about 1,800 contracts, directly on files and through an MCP server. Correct answers, response times from p50 to p99, a cost calculator and what is still open.</p><p><a href="business-case.pdf">Business case as PDF</a></p></div></section>
+<section><h2><a href="architecture.html">Architecture</a></h2><div><p>The complete drawing of the lab, with the rules for who can reach which data.</p><p><a href="architecture.pdf">Architecture as PDF</a></p></div></section>
+<section><h2><a href="https://github.com/PietKonijn007/agentic-filesystem">Source code</a></h2><div><p>All templates, scripts and measurements, on GitHub.</p></div></section>
+</main></body></html>

@@ -3,12 +3,12 @@
 Demo of Option A from the white paper "The Agentic File System": agents on
 Amazon Bedrock AgentCore with durable, governed state on Amazon FSx for NetApp ONTAP.
 
-GitHub shows the web pages (`.html`) as source text. Clone or download the project and open them in a browser.
+Start at **[the project's website](https://pietkonijn007.github.io/agentic-filesystem/)**.
 
 - [Design and demo plan](docs/design.md)
-- [Business case: files or MCP for 300 agents](docs/business-case.html) ([PDF](docs/business-case.pdf)), with every measurement in tables; built by `scripts/build_business_case.py`
-- [Customer lab guide](docs/demo-guide.html): the route, all eight scenes, our results and clean-up; built by `scripts/build_architecture.py` and then `scripts/build_guide.py`
-- Architecture as deployed: [PDF](docs/architecture.pdf), [web page](docs/architecture.html), [image for slides](docs/architecture.svg)
+- [Business case: files or MCP for 300 agents](https://pietkonijn007.github.io/agentic-filesystem/business-case.html) ([PDF](docs/business-case.pdf)), with every measurement in tables; built by `scripts/build_business_case.py`
+- [Customer lab guide](https://pietkonijn007.github.io/agentic-filesystem/demo-guide.html): the route, all eight scenes, our results and clean-up; built by `scripts/build_architecture.py` and then `scripts/build_guide.py`
+- Architecture as deployed: [PDF](docs/architecture.pdf), [web page](https://pietkonijn007.github.io/agentic-filesystem/architecture.html), [image for slides](docs/architecture.svg)
 - [Security review](docs/security-review.md)
 - [Verified facts and white paper corrections](docs/findings.md)
 
