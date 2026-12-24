@@ -108,7 +108,7 @@ Resources:
           SECRET_ARN: !Ref AdminSecret
           SVM: agents
           CLIENT_CIDR:
-            Fn::ImportValue: !Sub "${FoundationStack}-VpcCidr"
+            Fn::ImportValue: !Sub "${FoundationStack}-SubnetCidr"
 
 Outputs:
   FileSystemId:

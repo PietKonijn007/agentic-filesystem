@@ -12,20 +12,25 @@ system; actions go through MCP.
 |---|---|---|
 | 0 | Mount spike | AgentCore container mounts an ONTAP volume over NFSv4.1, then reads, writes and locks a file |
 | 1 | Persistence | Session is stopped mid-task; a new session with a different ID resumes from files on the volume |
-| 2 | Governed reads | Two agent roles use two S3 access points with different ONTAP identities; the finance file is readable by one and denied to the other by file permissions |
+| 2 | Data by agent identity | Finance and marketing agents mount the same documents volume without MCP or an API; each reads only shared files and its own folder, even when it claims the other user ID |
 | 3 | Rollback | A rogue run deletes or overwrites the workspace; a snapshot restores it; recovery time is recorded |
-| 4 | Golden context | A new agent workspace is a FlexClone of a golden volume; creation time and extra space are recorded |
-| 5 | File path vs MCP | Same question, same documents, two access paths; tokens, tool calls and elapsed time are compared |
+| 4 | Golden image, private homes | Each agent's home is a FlexClone of the golden volume; it can't change the skills or mount another agent's home |
+| 5 | Real agents | Finance and marketing LangChain agents answer correctly from one shared copy of the data, continue from their own memory and state in new sessions, and are refused each other's files |
+| 6 | Undo one agent | A false memory is removed by restoring one home; the other agent is unchanged |
+| 7 | File path vs MCP | Same question, same documents, two access paths; tokens, tool calls and elapsed time are compared |
 
-Scene 0 gates everything else. Scenes 1-3 are the core demo; 4-5 follow.
+Scene 0 gates everything else. Scene 7 is not built.
 
 ## Architecture (single account, us-east-1)
 
 - One VPC, private subnets, no NAT gateway. VPC endpoints for the AWS services used.
 - FSx for ONTAP, Single-AZ, smallest size. One SVM to start; a second SVM later for tenant isolation.
-- Volumes: `golden` (skills, prompts, reference files), `agent_ws` (workspace), `agent_clone` (FlexClone of golden). `dept_docs` (governed documents) comes with scene 2.
+- Volumes: `golden` (approved skills), `finance_home` and `marketing_home` (FlexClones of golden), `dept_docs` (company data shared by all agents, read only), `agent_ws` (workspace for scenes 0, 1 and 3).
+- Home layout: `skills/` belongs to the platform team and is read only for the agent. `memory/`, `context/`, `state/` and `outputs/` are private to the agent. Each home's export policy admits only its own agent's subnet; the platform subnet can't mount it.
+- The program, not the model, writes the task history, the current context and a checkpoint after each step. The model writes facts and reports, and the program checks that a requested report exists.
+- Agent identity for data: one runtime, IAM role and subnet per agent role. The ONTAP export policy maps each subnet to one UNIX user (`ro_rule none`, `anonymous_user <uid>`) and allows no writes. The client-supplied user ID is ignored. S3 access points are the alternative when identity must be tied to IAM.
 - AgentCore Runtime, platform version V2, VPC mode. The container runs as root to mount NFS on first invocation at `/mnt/<volume>`; file work runs as uid 1000.
-- Agent (not built yet): Python, file and shell tools, Claude on Bedrock.
+- Agent: Python, LangChain `create_agent` with six file tools, model set by `MODEL_ID` (Amazon Nova Pro tested). It has no shell tool.
 - Ops Lambda in the VPC calls the ONTAP REST API for export policy, snapshot and restore. FlexClones are created by CloudFormation. Credentials in Secrets Manager. The agent role has no access to it.
 
 ## Simplifications against the white paper
@@ -37,6 +42,6 @@ Scene 0 gates everything else. Scenes 1-3 are the core demo; 4-5 follow.
 
 ## Risks
 
-1. AWS documents NFS mounts inside the container but names only EFS and S3 Files. FSx for ONTAP is untested here.
+1. AWS documents NFS mounts inside the container but names only EFS and S3 Files. It worked with FSx for ONTAP in our test; confirm AWS support before production use.
 2. The container mounts as root. NFS export rules must squash root, or the agent bypasses file permissions.
 3. FSx for ONTAP bills while it exists. Tear it down between work periods.

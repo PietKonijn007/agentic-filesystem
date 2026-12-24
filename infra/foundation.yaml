@@ -120,6 +120,15 @@ Resources:
       SubnetIds: [!Ref PrivateSubnet]
       SecurityGroupIds: [!Ref EndpointSecurityGroup]
       ServiceName: !Sub com.amazonaws.${AWS::Region}.secretsmanager
+  BedrockEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref Vpc
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds: [!Ref PrivateSubnet]
+      SecurityGroupIds: [!Ref EndpointSecurityGroup]
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.bedrock-runtime
 
   ArtifactBucket:
     Type: AWS::S3::Bucket
@@ -184,7 +193,7 @@ Resources:
           - {Name: REPO, Value: !GetAtt Repository.RepositoryUri}
       Source:
         Type: S3
-        Location: !Sub ${ArtifactBucket}/probe.zip
+        Location: !Sub ${ArtifactBucket}/agent.zip
         BuildSpec: |
           version: 0.2
           phases:
@@ -201,6 +210,18 @@ Outputs:
   VpcCidr:
     Value: !Ref VpcCidr
     Export: {Name: !Sub "${AWS::StackName}-VpcCidr"}
+  SubnetCidr:
+    Value: !Ref SubnetCidr
+    Export: {Name: !Sub "${AWS::StackName}-SubnetCidr"}
+  VpcId:
+    Value: !Ref Vpc
+    Export: {Name: !Sub "${AWS::StackName}-VpcId"}
+  RouteTableId:
+    Value: !Ref RouteTable
+    Export: {Name: !Sub "${AWS::StackName}-RouteTableId"}
+  AvailabilityZone:
+    Value: !Ref AvailabilityZone
+    Export: {Name: !Sub "${AWS::StackName}-Az"}
   AgentSecurityGroupId:
     Value: !Ref AgentSecurityGroup
     Export: {Name: !Sub "${AWS::StackName}-AgentSg"}

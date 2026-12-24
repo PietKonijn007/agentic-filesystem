@@ -5,12 +5,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 FILES = ["scripts/deploy.sh", "scripts/demo.py", "infra/foundation.yaml", "infra/storage.yaml",
-         "infra/runtime.yaml", "infra/clone.yaml", "probe/Dockerfile", "probe/server.py",
-         "probe/fileops.py", "ops/handler.py"]
-# Remove once every scene has passed in AWS.
-STATUS = """<div class="band" style="padding-block:20px 0"><div class="warn"><p><strong>Draft.</strong>
-The templates and scripts pass validation, but the scenes have not all been confirmed in AWS yet.
-Don't rely on this version for a live customer demo.</p></div></div>"""
+         "infra/runtime.yaml", "infra/clone.yaml", "infra/data.yaml", "agent/Dockerfile", "agent/requirements.txt", "agent/agent.py", "agent/server.py",
+         "agent/fileops.py", "ops/handler.py"]
+STATUS = """<div class="band" style="padding-block:20px 0"><div><p><strong>Tested on 24 December 2026</strong>
+in us-east-1, in one AWS account on the smallest FSx for ONTAP system. Measured times come from single runs
+on small sample data. They show what to expect in this lab, not what a production system will do.</p></div></div>"""
 
 data = json.dumps({f: (ROOT / f).read_text() for f in FILES}).replace("<", "\\u003c")
 html = (ROOT / "docs/guide/template.html").read_text()

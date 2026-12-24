@@ -1,0 +1,181 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Agentic file system demo - department documents and two agents with different identities
+
+Parameters:
+  FoundationStack:
+    Type: String
+  StorageStack:
+    Type: String
+  ImageUri:
+    Type: String
+  ModelId:
+    Type: String
+    Default: us.amazon.nova-pro-v1:0
+    Description: Bedrock inference profile of a chat model with tool use. The account needs access to it
+  FinanceCidr:
+    Type: String
+    Default: 10.42.11.0/24
+  MarketingCidr:
+    Type: String
+    Default: 10.42.12.0/24
+
+Resources:
+  Documents:
+    Type: AWS::FSx::Volume
+    Properties:
+      Name: dept_docs
+      VolumeType: ONTAP
+      OntapConfiguration:
+        StorageVirtualMachineId:
+          Fn::ImportValue: !Sub "${StorageStack}-SvmId"
+        JunctionPath: /dept_docs
+        SizeInMegabytes: "20480"
+        SecurityStyle: UNIX
+        SnapshotPolicy: default
+        StorageEfficiencyEnabled: "true"
+        TieringPolicy: {Name: NONE}
+
+  RuntimePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      Description: Pull the image, write logs and call the model. Grants no access to storage or its secret
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: ecr:GetAuthorizationToken
+            Resource: "*"
+          - Effect: Allow
+            Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+            Resource:
+              Fn::ImportValue: !Sub "${FoundationStack}-RepoArn"
+          - Effect: Allow
+            Action: logs:DescribeLogGroups
+            Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:*
+          - Effect: Allow
+            Action: [logs:CreateLogGroup, logs:DescribeLogStreams, logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/*
+          - Effect: Allow
+            Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+            Resource:
+              - !Sub arn:${AWS::Partition}:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${ModelId}
+              - !Sub arn:${AWS::Partition}:bedrock:*::foundation-model/anthropic.*
+              - !Sub arn:${AWS::Partition}:bedrock:*::foundation-model/amazon.nova-*
+
+  FinanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: bedrock-agentcore.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {aws:SourceAccount: !Ref AWS::AccountId}
+              ArnLike: {aws:SourceArn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*"}
+      ManagedPolicyArns: [!Ref RuntimePolicy]
+  FinanceSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId:
+        Fn::ImportValue: !Sub "${FoundationStack}-VpcId"
+      AvailabilityZone:
+        Fn::ImportValue: !Sub "${FoundationStack}-Az"
+      CidrBlock: !Ref FinanceCidr
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-finance"}]
+  FinanceRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref FinanceSubnet
+      RouteTableId:
+        Fn::ImportValue: !Sub "${FoundationStack}-RouteTableId"
+  FinanceRuntime:
+    Type: AWS::BedrockAgentCore::Runtime
+    DependsOn: FinanceRoutes
+    Properties:
+      AgentRuntimeName: agentic_fs_finance
+      Description: Finance agent. ONTAP treats all requests from its subnet as the finance user
+      PlatformVersion: V2
+      RoleArn: !GetAtt FinanceRole.Arn
+      AgentRuntimeArtifact:
+        ContainerConfiguration: {ContainerUri: !Ref ImageUri}
+      ProtocolConfiguration: HTTP
+      NetworkConfiguration:
+        NetworkMode: VPC
+        NetworkModeConfig:
+          Subnets: [!Ref FinanceSubnet]
+          SecurityGroups: [Fn::ImportValue: !Sub "${FoundationStack}-AgentSg"]
+      LifecycleConfiguration:
+        IdleRuntimeSessionTimeout: 300
+        MaxLifetime: 3600
+      EnvironmentVariables:
+        AGENT_ROLE: finance
+        MODEL_ID: !Ref ModelId
+        AWS_REGION: !Ref AWS::Region
+        NFS_SERVER:
+          Fn::ImportValue: !Sub "${StorageStack}-NfsServer"
+
+  MarketingRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: bedrock-agentcore.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {aws:SourceAccount: !Ref AWS::AccountId}
+              ArnLike: {aws:SourceArn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*"}
+      ManagedPolicyArns: [!Ref RuntimePolicy]
+  MarketingSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId:
+        Fn::ImportValue: !Sub "${FoundationStack}-VpcId"
+      AvailabilityZone:
+        Fn::ImportValue: !Sub "${FoundationStack}-Az"
+      CidrBlock: !Ref MarketingCidr
+      Tags: [{Key: Name, Value: !Sub "${AWS::StackName}-marketing"}]
+  MarketingRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref MarketingSubnet
+      RouteTableId:
+        Fn::ImportValue: !Sub "${FoundationStack}-RouteTableId"
+  MarketingRuntime:
+    Type: AWS::BedrockAgentCore::Runtime
+    DependsOn: MarketingRoutes
+    Properties:
+      AgentRuntimeName: agentic_fs_marketing
+      Description: Marketing agent. ONTAP treats all requests from its subnet as the marketing user
+      PlatformVersion: V2
+      RoleArn: !GetAtt MarketingRole.Arn
+      AgentRuntimeArtifact:
+        ContainerConfiguration: {ContainerUri: !Ref ImageUri}
+      ProtocolConfiguration: HTTP
+      NetworkConfiguration:
+        NetworkMode: VPC
+        NetworkModeConfig:
+          Subnets: [!Ref MarketingSubnet]
+          SecurityGroups: [Fn::ImportValue: !Sub "${FoundationStack}-AgentSg"]
+      LifecycleConfiguration:
+        IdleRuntimeSessionTimeout: 300
+        MaxLifetime: 3600
+      EnvironmentVariables:
+        AGENT_ROLE: marketing
+        MODEL_ID: !Ref ModelId
+        AWS_REGION: !Ref AWS::Region
+        NFS_SERVER:
+          Fn::ImportValue: !Sub "${StorageStack}-NfsServer"
+
+Outputs:
+  FinanceRuntimeArn:
+    Value: !GetAtt FinanceRuntime.AgentRuntimeArn
+  MarketingRuntimeArn:
+    Value: !GetAtt MarketingRuntime.AgentRuntimeArn
+  FinanceCidr:
+    Value: !Ref FinanceCidr
+  MarketingCidr:
+    Value: !Ref MarketingCidr
