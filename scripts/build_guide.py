@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Build docs/demo-guide.html from the template, the architecture (run build_architecture.py first) and the project's source files."""
+"""Build docs/demo-guide.html from the template, our results, the architecture (run build_architecture.py first) and the source files."""
 import json
 from pathlib import Path
+
+import build_business_case as measured
 
 ROOT = Path(__file__).resolve().parent.parent
 FILES = ["scripts/deploy.sh", "scripts/demo.py", "infra/foundation.yaml", "infra/storage.yaml",
@@ -15,6 +17,9 @@ on small sample data; the last scene was measured with up to 300 agents. They sh
 
 data = json.dumps({f: (ROOT / f).read_text() for f in FILES}).replace("<", "\\u003c")
 html = (ROOT / "docs/guide/template.html").read_text()
-html = html.replace("<!--STATUS-->", STATUS).replace("<!--ARCHITECTURE-->", (ROOT / "docs/guide/architecture.html").read_text()).replace("/*FILES*/", data)
+results = (ROOT / "docs/guide/results.html").read_text()
+for name, table in (("QUALITY", measured.quality()), ("TIMES", measured.times()), ("SEARCHES", measured.searches())):
+    results = results.replace(f"<!--{name}-->", table.replace('class="groups"', 'class="num"').replace('class=""', 'class="num"'))
+html = html.replace("<!--RESULTS-->", results).replace("<!--STATUS-->", STATUS).replace("<!--ARCHITECTURE-->", (ROOT / "docs/guide/architecture.html").read_text()).replace("/*FILES*/", data)
 (ROOT / "docs/demo-guide.html").write_text(html)
 print("docs/demo-guide.html", len(html), "bytes")

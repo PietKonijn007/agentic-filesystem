@@ -205,12 +205,17 @@ def model():
     return out
 
 
-tables, peak = everything()
-html = (ROOT / "docs/guide/business-case.html").read_text()
-for name, value in {"BARS": bars(), "PANELS": "".join(map(panel, KINDS)), "QUALITY": quality(), "TIMES": times(), "DIFFERENCES": differences(), "SEARCHES": searches(),
-                    "TABLES": tables, "MODEL": json.dumps(model()), "CPU": f"{peak['CPUUtilization']:.0f}", "NETWORK": f"{peak['NetworkThroughputUtilization']:.1f}",
-                    "DISK": f"{peak['FileServerDiskThroughputUtilization']:.1f}"}.items():
-    assert f"<!--{name}-->" in html or f"/*{name}*/" in html, name
-    html = html.replace(f"<!--{name}-->", value).replace(f"/*{name}*/", value)
-(ROOT / "docs/business-case.html").write_text(html)
-print("docs/business-case.html", len(html), "bytes; storage peak", peak)
+def main():
+    tables, peak = everything()
+    html = (ROOT / "docs/guide/business-case.html").read_text()
+    for name, value in {"BARS": bars(), "PANELS": "".join(map(panel, KINDS)), "QUALITY": quality(), "TIMES": times(), "DIFFERENCES": differences(), "SEARCHES": searches(),
+                        "TABLES": tables, "MODEL": json.dumps(model()), "CPU": f"{peak['CPUUtilization']:.0f}", "NETWORK": f"{peak['NetworkThroughputUtilization']:.1f}",
+                        "DISK": f"{peak['FileServerDiskThroughputUtilization']:.1f}"}.items():
+        assert f"<!--{name}-->" in html or f"/*{name}*/" in html, name
+        html = html.replace(f"<!--{name}-->", value).replace(f"/*{name}*/", value)
+    (ROOT / "docs/business-case.html").write_text(html)
+    print("docs/business-case.html", len(html), "bytes; storage peak", peak)
+
+
+if __name__ == "__main__":
+    main()

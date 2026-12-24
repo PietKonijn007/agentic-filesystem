@@ -1,0 +1,44 @@
+<section class="band" id="results"><div>
+<h2>Compare with our results</h2>
+<p>We ran the lab on 24 December 2026 in us-east-1, on the smallest FSx for ONTAP system, and removed it afterwards. Your timings will differ. A “denied” that turns into “allowed” is a real problem: see <a href="#trouble">Troubleshooting</a>.</p>
+<h3>Scenes 0 to 6</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Scene</th><th>Test</th><th>Result</th></tr></thead><tbody>
+<tr><td>0</td><td>Mount FSx for ONTAP from an AgentCore container</td><td>Works. First mount 3.6 s, later sessions 0.1 to 4.2 s</td></tr>
+<tr><td>0</td><td>Root in the container writes to the volume</td><td>Denied</td></tr>
+<tr><td>0</td><td>Parallel sessions mount with their own NFS name</td><td>48 of 48. Without it, 11 of 32 failed</td></tr>
+<tr><td>1</td><td>A new session reads the work of a stopped one</td><td>File found</td></tr>
+<tr><td>2</td><td>Finance and marketing read the shared volume</td><td>Each only shared files and its own folder; no writes</td></tr>
+<tr><td>2</td><td>Marketing claims to be the finance user</td><td>Still denied</td></tr>
+<tr><td>2</td><td>The same claim over a normal NFS mount</td><td>Payroll opens: this is why the rule is needed</td></tr>
+<tr><td>2</td><td>Search 204 files</td><td>4,042,770 characters read, 432 returned</td></tr>
+<tr><td>3</td><td>Restore after the agent deleted all files</td><td>1.2 s</td></tr>
+<tr><td>4</td><td>Agent changes, adds or replaces a skill</td><td>Denied</td></tr>
+<tr><td>4</td><td>Agent mounts the other agent's home</td><td>Denied, both ways</td></tr>
+<tr><td>5</td><td>Finance reviews the contracts that expire in 2027</td><td>Correct: 8 contracts, 287,300 a year, report saved</td></tr>
+<tr><td>5</td><td>New conversation, answer from memory</td><td>Same figures, without opening the contracts</td></tr>
+<tr><td>5</td><td>Continue a conversation in a new session</td><td>8 messages loaded, correct answer</td></tr>
+<tr><td>5</td><td>Marketing uses the same register</td><td>Same figures</td></tr>
+<tr><td>5</td><td>Each agent asks for the other's files</td><td>The agent tried, the file system denied it</td></tr>
+<tr><td>6</td><td>Remove a false fact from the finance agent</td><td>Gone in 1.2 s. Earlier work kept, marketing unchanged</td></tr></tbody></table></div>
+<p>Most of these ran before the last security changes to the agents. After those changes we tested the points below again, but not every scene from start to finish.</p>
+<h3 style="margin-top:36px">Security, after the changes</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Test</th><th>Result</th></tr></thead><tbody>
+<tr><td>Invalid sign-in token, or a user from another department</td><td>Refused</td></tr>
+<tr><td>Felix asks for what Fiona stored</td><td>Not visible. Fiona still sees it in a new session</td></tr>
+<tr><td>Open a shell in an agent's container</td><td>Refused</td></tr>
+<tr><td>Scripted exercises without <code>LAB_CHECKS</code></td><td>Refused</td></tr>
+<tr><td>One direct prompt injection</td><td>Blocked. A filter does not catch every attack</td></tr>
+<tr><td>Storage function asked for an action or volume it may not touch</td><td>Refused</td></tr>
+<tr><td>Test alarm by email</td><td>Arrived. A real ransomware attack was not simulated</td></tr></tbody></table></div>
+<h3 style="margin-top:36px">Scene 7: files against MCP, 300 agents at once</h3>
+<p>Correct answers, by type of question. “20 ms away” means that we added network delay between the agents and the MCP server.</p>
+<!--QUALITY-->
+<p>Seconds to answer. p50 is the middle answer; at p99, only 1 in 100 is slower.</p>
+<!--TIMES-->
+<p>One search without a model, in seconds:</p>
+<!--SEARCHES-->
+<p>The model takes most of the time to answer. Direct files give more correct calculations because the agent can run commands on them, not because MCP itself is inaccurate: without commands, agents on files score the same.</p>
+<p>The <a href="business-case.html">business case</a> has the uncertainty ranges, a cost calculator and every measurement, including 30 agents, tokens and storage load. You find it in the <code>docs</code> folder of the <a href="https://github.com/PietKonijn007/agentic-filesystem">project on GitHub</a>. Download it, because GitHub shows only its source text.</p>
+<h3 style="margin-top:36px">Not tested</h3>
+<ul><li>Installing the current version from an empty start, and removing it with the built-in purge.</li><li>Scene 7 with exactly the commands shown here. We measured with a longer run.</li><li>An MCP server with a calculation tool, Multi-AZ storage, and Claude as the model.</li></ul>
+</div></section>

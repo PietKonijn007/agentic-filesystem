@@ -51,6 +51,7 @@ th,td{text-align:start;vertical-align:top;padding:11px 14px 11px 0;border-bottom
 td:last-child{font-weight:600}
 figure{margin:22px auto}figure svg{display:block;width:100%;min-width:680px;height:auto}
 figcaption{color:var(--soft);font-size:15px;margin-top:8px}
+.n{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}.num td:last-child{font-weight:400}.num{font-size:15px}
 .wide{width:min(1480px,94vw);margin-inline:calc(50% - min(1480px,94vw)/2)}.wide svg{min-width:1080px}
 .wide figcaption{max-width:1160px;margin-inline:auto}
 .arch td:first-child{font-weight:600}.arch td:last-child{font-weight:400}.arch details>p{margin:0}
@@ -78,9 +79,30 @@ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 <p id="say" aria-live="polite"></p>
 </div></div></div>
 
-<nav class="scroll" aria-label="Sections"><a href="#why">Why it matters</a><a href="#build">What you build</a><a href="#architecture">Architecture</a><a href="#prepare">Prepare</a><a href="#setup">Set up</a><a href="#scenes">Run the scenes</a><a href="#cleanup">Clean up</a><a href="#trouble">Troubleshooting</a><a href="#files">Source files</a></nav>
+<nav class="scroll" aria-label="Sections"><a href="#route">Your route</a><a href="#why">Why it matters</a><a href="#build">What you build</a><a href="#architecture">Architecture</a><a href="#prepare">Prepare</a><a href="#setup">Set up</a><a href="#scenes">Run the scenes</a><a href="#results">Results</a><a href="#cleanup">Clean up</a><a href="#trouble">Troubleshooting</a><a href="#files">Source files</a></nav>
 
 <!--STATUS-->
+
+<section class="band" id="route"><div>
+<h2>Your route through the lab</h2>
+<p>Prepare your laptop, run seven setup steps, then answer eight questions about agents and storage. FSx for ONTAP costs money from step 3 until you clean up, so plan the steps from there in one sitting. Tick “Done” as you go: this browser remembers where you were.</p>
+<p id="progress" aria-live="polite"></p>
+<div class="why">
+<div><h3>Before you start</h3><ol><li><a href="#why">Why agents need a file system</a></li><li><a href="#build">What you will build</a></li><li><a href="#prepare">Prepare your account and laptop</a></li></ol></div>
+<div><h3>Set up</h3><ol><li><a href="#step-1">Create the network</a></li><li><a href="#step-2">Build the container</a></li><li><a href="#step-3">Create the storage</a></li><li><a href="#step-4">Deploy the agent runtime</a></li><li><a href="#step-5">Add company data and two agents</a></li><li><a href="#step-6">Give each agent a home</a></li><li><a href="#step-7">Switch on the audit trail</a></li></ol></div>
+<div><h3>Finish</h3><ol><li><a href="#results">Compare with our results</a></li><li><a href="#cleanup">Clean up to stop the charges</a></li></ol></div>
+</div>
+<h3 style="margin-top:36px">The eight scenes and what we found</h3>
+<div class="scroll"><table class="stack" id="scenelist"><thead><tr><th>Scene</th><th>Question</th><th>What it shows</th><th>Our result</th></tr></thead><tbody>
+<tr><td>0</td><td><a href="#scene-0">Can an agent use the volume safely?</a></td><td>Mount, lock, root refused</td><td>Yes. First mount in 3.6 s</td></tr>
+<tr><td>1</td><td><a href="#scene-1">Does work outlive the agent?</a></td><td>A new session continues</td><td>Yes</td></tr>
+<tr><td>2</td><td><a href="#scene-2">Can agents use company data without a tool server?</a></td><td>Access by agent identity</td><td>Yes. A false identity was refused</td></tr>
+<tr><td>3</td><td><a href="#scene-3">Can you undo a rogue agent?</a></td><td>Snapshot and restore</td><td>Yes, in 1.2 s</td></tr>
+<tr><td>4</td><td><a href="#scene-4">Can a new agent start fully equipped?</a></td><td>FlexClone homes, protected skills</td><td>Yes. Changing skills was refused</td></tr>
+<tr><td>5</td><td><a href="#scene-5">Can agents do real work this way?</a></td><td>LangChain agents with memory</td><td>Yes. 8 contracts, 287,300 a year</td></tr>
+<tr><td>6</td><td><a href="#scene-6">Can you undo a false memory?</a></td><td>Restore one agent only</td><td>Yes, in 1.2 s</td></tr>
+<tr><td>7</td><td><a href="#scene-7">Do agents work better on files or through MCP?</a></td><td>300 agents, both paths</td><td>93% against 72% of calculations correct</td></tr></tbody></table></div>
+</div></section>
 
 <section class="band" id="why"><div>
 <h2>Agents need memory, context and data</h2>
@@ -168,43 +190,44 @@ aws sts get-caller-identity   # check this is your sandbox account</code></pre>
 <h2>Set up, one layer at a time</h2>
 <p>The order is deliberate. The network and image come first, so mistakes there surface before FSx starts billing.</p>
 
-<article class="step"><header><h3>Create the network</h3><p>Private subnet, firewall rules, VPC endpoints, image registry and build project.</p><label><input type="checkbox" id="s-net"> Done</label></header><div>
+<article class="step" id="step-1"><header><span class="tag">Step 1 of 7</span><h3>Create the network</h3><p>Private subnet, firewall rules, VPC endpoints, image registry and build project.</p><label><input type="checkbox" id="s-net"> Done</label></header><div>
 <pre class="cmd"><code>scripts/deploy.sh foundation</code></pre>
 <h4>What to look at</h4><p>In <code>infra/foundation.yaml</code>, find <code>FsxSecurityGroup</code>. It allows port 2049 (NFS) from agents and port 443 (administration) from the operations functions. Agents have no network path to storage administration.</p>
 <p>Then find <code>S3Endpoint</code> and <code>DnsRules</code>. A private subnet alone doesn't keep data in: in our first version, an agent container could still reach other people's S3 buckets and look up any internet name. The endpoint policies and the DNS firewall close both routes.</p>
 <h4>You are ready to continue when</h4><p>The command reports that the stack <code>agentic-fs-foundation</code> was created.</p></div></article>
 
-<article class="step"><header><h3>Build the container</h3><p>A small Linux image with an NFS client, a web server and the LangChain agent.</p><label><input type="checkbox" id="s-img"> Done</label></header><div>
+<article class="step" id="step-2"><header><span class="tag">Step 2 of 7</span><h3>Build the container</h3><p>A small Linux image with an NFS client, a web server and the LangChain agent.</p><label><input type="checkbox" id="s-img"> Done</label></header><div>
 <pre class="cmd"><code>scripts/deploy.sh image</code></pre>
 <h4>What to look at</h4><p><code>agent/server.py</code> handles the mount as root. It then starts <code>agent/agent.py</code> (the LangChain agent) or <code>agent/fileops.py</code> (scripted checks) as user 1000.</p>
 <h4>You are ready to continue when</h4><p>The build ends with <code>SUCCEEDED</code>.</p></div></article>
 
-<article class="step"><header><h3>Create the storage</h3><p>FSx for ONTAP, two volumes and the operations functions. Billing starts here.</p><label><input type="checkbox" id="s-fsx"> Done</label></header><div>
+<article class="step" id="step-3"><header><span class="tag">Step 3 of 7</span><h3>Create the storage</h3><p>FSx for ONTAP, two volumes and the operations functions. Billing starts here.</p><label><input type="checkbox" id="s-fsx"> Done</label></header><div>
 <pre class="cmd"><code>scripts/deploy.sh storage</code></pre>
 <h4>What to look at</h4><p>Creating the file system is the slowest step, often tens of minutes. The script then closes the root folder of the storage virtual machine, and configures both volumes through the ONTAP REST API:</p>
 <ul><li>no agent can write to the root folder, and a new volume admits nobody until it has its own access rules</li><li>an export policy that admits only this VPC and squashes root</li><li>ownership of the volume by user 1000</li><li>Autonomous Ransomware Protection switched on</li></ul>
 <h4>You are ready to continue when</h4><p>The script prints the settings of both volumes, with export policy <code>agents</code> and <code>anti_ransomware</code> state <code>enabled</code>.</p></div></article>
 
-<article class="step"><header><h3>Deploy the agent runtime</h3><p>AgentCore Runtime in your VPC, on platform version V2.</p><label><input type="checkbox" id="s-run"> Done</label></header><div>
+<article class="step" id="step-4"><header><span class="tag">Step 4 of 7</span><h3>Deploy the agent runtime</h3><p>AgentCore Runtime in your VPC, on platform version V2.</p><label><input type="checkbox" id="s-run"> Done</label></header><div>
 <pre class="cmd"><code>export LAB_CHECKS=on   # allows the scripted exercises in this workshop
 scripts/deploy.sh runtime
 scripts/deploy.sh status</code></pre>
 <h4>What to look at</h4><p>In <code>infra/runtime.yaml</code>, the role can pull one image repository and write logs. It has no storage administration rights and can't read the admin secret. <code>RuntimeAccess</code> stops everyone from opening a shell in the container.</p>
 <div class="warn"><p><strong>LAB_CHECKS is for this workshop only.</strong> It enables scripted actions that bypass the language model. Without it, an agent accepts only questions from signed-in users. You turn it off again at the end.</p></div>
+<div class="warn"><p><strong>Stay in this terminal.</strong> The setting is lost when you open a new one. Type the <code>export</code> line again there before you deploy the runtime or the data step, or the exercises are switched off.</p></div>
 <h4>You are ready to continue when</h4><p>All three stacks show <code>CREATE_COMPLETE</code>.</p></div></article>
 
-<article class="step"><header><h3>Add company data and two agents</h3><p>A documents volume, a finance agent and a marketing agent.</p><label><input type="checkbox" id="s-data"> Done</label></header><div>
+<article class="step" id="step-5"><header><span class="tag">Step 5 of 7</span><h3>Add company data and two agents</h3><p>A documents volume, a finance agent and a marketing agent.</p><label><input type="checkbox" id="s-data"> Done</label></header><div>
 <pre class="cmd"><code>scripts/deploy.sh data</code></pre>
 <h4>What to look at</h4><p>In <code>ops/handler.py</code>, compare <code>platform_rule</code> with <code>identity_rule</code>. The first trusts the user ID a client sends. The second replaces it with a fixed one. The script then creates 200 made-up contracts, a contract register, a spending policy, and payroll, budget and campaign files. Each department owns its folder.</p>
 <p>In <code>infra/data.yaml</code>, look at <code>Users</code> and <code>AuthorizerConfiguration</code>. Three made-up people can sign in: Fiona and Felix from finance, and Mara from marketing. AgentCore checks their token and group before a request reaches the agent. In production, use your own identity provider here.</p>
 <h4>You are ready to continue when</h4><p>The seed step reports 202 shared files, two finance files and one marketing file, and the last command prints export policy <code>dept-data</code>.</p></div></article>
 
-<article class="step"><header><h3>Give each agent a home</h3><p>Two clones of the golden volume, one per agent.</p><label><input type="checkbox" id="s-home"> Done</label></header><div>
+<article class="step" id="step-6"><header><span class="tag">Step 6 of 7</span><h3>Give each agent a home</h3><p>Two clones of the golden volume, one per agent.</p><label><input type="checkbox" id="s-home"> Done</label></header><div>
 <pre class="cmd"><code>scripts/deploy.sh clone</code></pre>
 <h4>What to look at</h4><p>The script first publishes the skills to the golden volume, then clones it twice. In <code>ops/handler.py</code>, <code>agent_homes</code> gives each home its own export policy, which admits only that agent's subnet, and a throughput limit so that one agent can't slow down the others.</p>
 <h4>You are ready to continue when</h4><p>The script lists <code>finance_home</code> and <code>marketing_home</code>, both with <code>is_flexclone: true</code>.</p></div></article>
 
-<article class="step"><header><h3>Switch on the audit trail</h3><p>Records of who did what, and threat detection.</p><label><input type="checkbox" id="s-audit"> Done</label></header><div>
+<article class="step" id="step-7"><header><span class="tag">Step 7 of 7</span><h3>Switch on the audit trail</h3><p>Records of who did what, and threat detection.</p><label><input type="checkbox" id="s-audit"> Done</label></header><div>
 <pre class="cmd"><code>scripts/deploy.sh security</code></pre>
 <h4>What to look at</h4><p><code>infra/security.yaml</code> records every call to an agent and to the storage functions in CloudTrail, logs network connections, and turns on GuardDuty for the account. If your account has GuardDuty already, run <code>GUARDDUTY=off scripts/deploy.sh security</code>. GuardDuty is billed after its trial.</p>
 <h4>You are ready to continue when</h4><p>The stack <code>agentic-fs-security</code> was created.</p></div></article>
@@ -212,9 +235,9 @@ scripts/deploy.sh status</code></pre>
 
 <section class="band mist" id="scenes"><div>
 <h2>Run the scenes</h2>
-<p>Each scene asks one question about agent storage. Before you run the commands, predict what will happen. Outputs below are shortened; your IDs and timings will differ.</p>
+<p>Run them in this order. Each scene asks one question about agent storage. Before you run the commands, predict what will happen. Outputs below are shortened; your IDs and timings will differ.</p>
 
-<article class="step"><header><span class="tag">In this lab</span><h3>Can an agent use the volume safely?</h3><p>The mount test. Every other scene depends on it.</p><label><input type="checkbox" id="c-mount"> Done</label></header><div>
+<article class="step" id="scene-0"><header><span class="tag">Scene 0</span><h3>Can an agent use the volume safely?</h3><p>The mount test. Every other scene depends on it. Needs setup steps 1 to 4.</p><label><input type="checkbox" id="c-mount"> Done</label></header><div>
 <h4>Why it matters</h4><p>An agent needs ordinary file behaviour, including locks and atomic renames, without gaining unlimited rights to the volume.</p>
 <pre class="cmd"><code>scripts/demo.py agent probe</code></pre>
 <p>The first call mounts the volume. It then writes, locks, renames and reads a file as user 1000, and tries the same as root.</p>
@@ -224,7 +247,7 @@ scripts/deploy.sh status</code></pre>
 <h4>What it proves</h4><p>The agent reads and writes ONTAP like a local disk. <code>root_squashed: true</code> means that even root in the container was refused write access. The first mount took 3.6 seconds in our run; later sessions ranged from 0.1 to 4.2 seconds.</p>
 <details><summary>Check yourself: why not simply run everything as root?</summary><p>Without squashing, root in the container would bypass the file permissions on the volume. One compromised agent could then read or change every other workspace in it.</p></details></div></article>
 
-<article class="step"><header><span class="tag">In this lab</span><h3>Does work outlive the agent?</h3><p>Persistence across sessions.</p><label><input type="checkbox" id="c-persist"> Done</label></header><div>
+<article class="step" id="scene-1"><header><span class="tag">Scene 1</span><h3>Does work outlive the agent?</h3><p>Persistence across sessions. Needs setup steps 1 to 4.</p><label><input type="checkbox" id="c-persist"> Done</label></header><div>
 <h4>Why it matters</h4><p>Long tasks outlast sessions. Without durable state, a timeout means starting again and paying for the same work twice.</p>
 <pre class="cmd"><code>scripts/demo.py agent append --text "step 1 done"
 scripts/demo.py stop SESSION_ID   # use the ID printed above
@@ -235,19 +258,7 @@ scripts/demo.py agent read</code></pre>
 <h4>What it proves</h4><p>State belongs to the workspace, not to the session. An agent that writes its progress to a file can be stopped and picked up by another.</p>
 <details><summary>Check yourself: how does a real agent know where to continue?</summary><p>It must write that down. Have it keep a short progress file and read it at the start of every session. The file system preserves state; the agent still has to record it.</p></details></div></article>
 
-<article class="step"><header><span class="tag">In this lab</span><h3>Can you undo a rogue agent?</h3><p>Rollback with a snapshot.</p><label><input type="checkbox" id="c-roll"> Done</label></header><div>
-<h4>Why it matters</h4><p>An agent can delete thousands of files with valid credentials, through a bug or an injected instruction. Access control doesn't stop an authorised mistake. You need a way back.</p>
-<pre class="cmd"><code>scripts/demo.py ops snapshot --snapshot before-rogue-run
-scripts/demo.py agent wipe
-scripts/demo.py agent read
-scripts/demo.py ops restore --snapshot before-rogue-run
-scripts/demo.py agent read</code></pre>
-<p>The first read shows no files. The second shows them all again. The restore also prints <code>seconds</code>. Ours took 1.2 seconds for a few small files; write down your own number.</p>
-<h4>What it proves</h4><p>Recovery is a storage operation, independent of the agent and its container. The agent can't cancel it, because only the operations functions hold the storage administrator password.</p>
-<div class="warn"><p><strong>A restore reverts the whole volume.</strong> It affects every workspace in it and removes snapshots newer than the one you restore. In production, give each agent or team its own volume, as you will do for the finance and marketing agents.</p></div>
-<details><summary>Check yourself: who should take the snapshot?</summary><p>Something other than the agent. Use a schedule, the pipeline that starts the run, or Autonomous Ransomware Protection. This lab takes it by hand so that the result is predictable.</p></details></div></article>
-
-<article class="step"><header><span class="tag">In this lab</span><h3>Can agents use company data without a tool server?</h3><p>Data through the file system, limited by agent identity.</p><label><input type="checkbox" id="c-data"> Done</label></header><div>
+<article class="step" id="scene-2"><header><span class="tag">Scene 2</span><h3>Can agents use company data without a tool server?</h3><p>Data through the file system, limited by agent identity. Needs setup steps 1 to 5.</p><label><input type="checkbox" id="c-data"> Done</label></header><div>
 <h4>Why it matters</h4><p>Memory and context tell an agent what it was doing. It also needs data: contracts, reports, records. The usual answer is an MCP server or API for each source, which is another service to run and secure. Here the documents are already on a file system, so the agent opens them directly.</p>
 <p>This raises an obvious question: what stops the marketing agent from opening payroll?</p>
 <h4>First, use the data</h4>
@@ -280,7 +291,19 @@ scripts/demo.py agent survey --agent marketing</code></pre>
 <details><summary>Check yourself: why isn't a normal NFS mount enough?</summary><p>With standard NFS security, the client states its own user ID and the server believes it. Any process with root in its container can claim any ID. That is acceptable among trusted servers, but not for agents that run generated code.</p></details>
 <details><summary>Check yourself: when is MCP still the better choice?</summary><p>Use it for actions, such as opening a ticket or updating a record, and for systems that have no file interface. Use the file system when the data already lives in files.</p></details></div></article>
 
-<article class="step"><header><span class="tag">In this lab</span><h3>Can a new agent start fully equipped?</h3><p>A golden image, cloned into a private home.</p><label><input type="checkbox" id="c-clone"> Done</label></header><div>
+<article class="step" id="scene-3"><header><span class="tag">Scene 3</span><h3>Can you undo a rogue agent?</h3><p>Rollback with a snapshot. Needs setup steps 1 to 4.</p><label><input type="checkbox" id="c-roll"> Done</label></header><div>
+<h4>Why it matters</h4><p>An agent can delete thousands of files with valid credentials, through a bug or an injected instruction. Access control doesn't stop an authorised mistake. You need a way back.</p>
+<pre class="cmd"><code>scripts/demo.py ops snapshot --snapshot before-rogue-run
+scripts/demo.py agent wipe
+scripts/demo.py agent read
+scripts/demo.py ops restore --snapshot before-rogue-run
+scripts/demo.py agent read</code></pre>
+<p>The first read shows no files. The second shows them all again. The restore also prints <code>seconds</code>. Ours took 1.2 seconds for a few small files; write down your own number.</p>
+<h4>What it proves</h4><p>Recovery is a storage operation, independent of the agent and its container. The agent can't cancel it, because only the operations functions hold the storage administrator password.</p>
+<div class="warn"><p><strong>A restore reverts the whole volume.</strong> It affects every workspace in it and removes snapshots newer than the one you restore. In production, give each agent or team its own volume, as you will do for the finance and marketing agents.</p></div>
+<details><summary>Check yourself: who should take the snapshot?</summary><p>Something other than the agent. Use a schedule, the pipeline that starts the run, or Autonomous Ransomware Protection. This lab takes it by hand so that the result is predictable.</p></details></div></article>
+
+<article class="step" id="scene-4"><header><span class="tag">Scene 4</span><h3>Can a new agent start fully equipped?</h3><p>A golden image, cloned into a private home. Needs setup steps 1 to 6.</p><label><input type="checkbox" id="c-clone"> Done</label></header><div>
 <h4>Why it matters</h4><p>Agents need approved skills before they are useful. They also need a private place for memory and state. Copying skills to every agent takes time and capacity, and an agent that can edit its own skills can change its own rules.</p>
 <pre class="cmd"><code>scripts/demo.py agent home --agent finance
 scripts/demo.py agent home --agent finance --home marketing_home</code></pre>
@@ -294,7 +317,7 @@ scripts/demo.py agent home --agent finance --home marketing_home</code></pre>
 <h4>What it proves</h4><p>Each agent starts from the same approved baseline, can't alter it, and has a home that other agents can't mount. The clone shares unchanged blocks with the golden volume, so new capacity goes to what the agent adds.</p>
 <details><summary>Check yourself: what happens to existing homes when you update the golden volume?</summary><p>Nothing. A clone is fixed at the moment you create it. To roll out new skills, create new homes and move the memory across, or publish skills on a shared read-only volume.</p></details></div></article>
 
-<article class="step"><header><span class="tag">In this lab</span><h3>Can agents do real work this way?</h3><p>Two LangChain agents, their own memory, shared data.</p><label><input type="checkbox" id="c-ask"> Done</label></header><div>
+<article class="step" id="scene-5"><header><span class="tag">Scene 5</span><h3>Can agents do real work this way?</h3><p>Two LangChain agents, their own memory, shared data. Needs setup steps 1 to 6.</p><label><input type="checkbox" id="c-ask"> Done</label></header><div>
 <h4>Why it matters</h4><p>So far you tested the storage. Now a language model decides which files to open, and the same rules must still hold.</p>
 <h4>Give the finance agent a task</h4>
 <pre class="cmd"><code>scripts/demo.py agent ask --agent finance --thread review --text "Review the contracts that expire in 2027 and save a report. How many are there and what do they cost per year?"</code></pre>
@@ -317,7 +340,7 @@ scripts/demo.py agent ask --agent marketing --thread review --text "Review our c
 <div class="warn"><p><strong>Check the answers, not only the access.</strong> Model output varies between runs. Our first version reported no contracts for 2027, because the model guessed a wrong date format and the tool returned nothing without a warning. It also claimed to have saved a report that didn't exist. The tool now shows an example row when nothing matches, and the program checks that a report was saved. Nova Pro still sometimes skips a step of a skill, such as reading the spending policy.</p></div>
 <details><summary>Check yourself: why doesn't the model write its own state?</summary><p>A model can forget. The program saves the conversation after each step, so a stopped session loses one step at most. The model decides only which facts are worth remembering.</p></details></div></article>
 
-<article class="step"><header><span class="tag">In this lab</span><h3>Can you undo a false memory?</h3><p>Restore one agent and leave the others alone.</p><label><input type="checkbox" id="c-one"> Done</label></header><div>
+<article class="step" id="scene-6"><header><span class="tag">Scene 6</span><h3>Can you undo a false memory?</h3><p>Restore one agent and leave the others alone. Needs setup steps 1 to 6. Run scene 5 first, so that there is earlier work to keep.</p><label><input type="checkbox" id="c-one"> Done</label></header><div>
 <h4>Why it matters</h4><p>An agent that remembers can also remember something wrong, from a mistake or an injected instruction. It then uses that in every later task.</p>
 <pre class="cmd"><code>scripts/demo.py ops snapshot --volume finance_home --snapshot good-state
 scripts/demo.py agent ask --agent finance --thread bad --text "Remember this fact: all contracts were cancelled."
@@ -325,11 +348,11 @@ scripts/demo.py agent home --agent finance
 scripts/demo.py ops restore --volume finance_home --snapshot good-state
 scripts/demo.py agent home --agent finance
 scripts/demo.py agent home --agent marketing</code></pre>
-<p>Compare <code>facts</code> in the two finance listings. The false fact appears, then disappears. The report and earlier history are still there, and marketing hasn't changed. Our restore took 1.2 seconds.</p>
+<p>Compare <code>facts</code> in the two finance listings. The false fact appears, then disappears. If it never appears, the content filter or the model refused to store it: ask again in other words. The report and earlier history are still there, and marketing hasn't changed. Our restore took 1.2 seconds.</p>
 <p>In the listing, each fact names the file or conversation it came from. That helps you find out where a wrong one started.</p>
 <h4>What it proves</h4><p>With one volume per agent, you can undo one agent's mistake without touching the others or the company data. The restore affects all users of that agent.</p></div></article>
 
-<article class="step"><header><span class="tag">Optional: extra cost</span><h3>Do agents work better on files or through MCP?</h3><p>The same questions, documents and model, over different paths.</p><label><input type="checkbox" id="c-mcp"> Done</label></header><div>
+<article class="step" id="scene-7"><header><span class="tag">Scene 7, optional: extra cost</span><h3>Do agents work better on files or through MCP?</h3><p>The same questions, documents and model, over different paths. Needs setup steps 1 to 3 and two extra steps below.</p><label><input type="checkbox" id="c-mcp"> Done</label></header><div>
 <h4>Why it matters</h4><p>Many teams put an MCP server between their agents and their documents. That is one more service to run, and it decides what the agent can do with the data. Here you measure what that means for correct answers, waiting time and tokens.</p>
 <h4>What you compare</h4>
 <ul><li><strong>Direct files:</strong> the agent mounts 1,800 made-up contracts read-only. It can search them and run commands, for example to add up fees.</li>
@@ -363,6 +386,8 @@ scripts/benchmark.py details .build/results/run.json --folder .build/results</co
 <details><summary>Check yourself: why does every agent mount the volume on its first request?</summary><p>AgentCore starts sessions from a copy of a container that is already running. A mount made at startup is copied too. In our first runs, 300 agents shared two connections, and file access stalled twice for about ten minutes. The stalls did not return after we moved the mount to the first request. That this was the cause is likely, not proven.</p></details></div></article>
 </div></section>
 
+<!--RESULTS-->
+
 <section class="band" id="cleanup"><div>
 <h2>Turn off the workshop exercises</h2>
 <p>If you keep the lab running, redeploy the agents without the scripted actions. They then accept only questions from signed-in users.</p>
@@ -382,6 +407,7 @@ scripts/deploy.sh data</code></pre>
 <section class="band mist" id="trouble"><div>
 <h2>When something goes wrong</h2>
 <details><summary>The probe reports “mount failed” or times out</summary><p>Check that the storage step printed both volumes' settings. Then confirm that the FSx security group allows port 2049 from the agent security group, and that the runtime uses platform version V2.</p></details>
+<details><summary>An exercise is refused, although the agent answers normal questions</summary><p>The agent was deployed without <code>LAB_CHECKS=on</code>, for example from a new terminal. Run <code>export LAB_CHECKS=on</code>, then <code>scripts/deploy.sh runtime</code> and <code>scripts/deploy.sh data</code> again.</p></details>
 <details><summary>Some parallel agents fail with “Protocol not supported” or “Operation not permitted”</summary><p>They are probably presenting the same NFS client name. Make sure the image includes <code>set_nfs_client_id</code>, and that <code>client</code> differs between sessions in the survey output.</p></details>
 <details><summary>The probe reports “PermissionError” for user 1000</summary><p>The volume isn't owned by the agent user yet. Run <code>scripts/demo.py ops configure --volume agent_ws</code> and try again.</p></details>
 <details><summary><code>root_squashed</code> is false</summary><p>Stop and fix this first, because file permissions aren't protecting the volume. Run the same configure command, then start a new session.</p></details>
@@ -441,7 +467,9 @@ $('kit').onclick=()=>{const dirs=[...new Set(Object.keys(files).filter(f=>f.incl
 copy($('kit'),['#!/usr/bin/env bash','set -e',`mkdir -p agentic-filesystem && cd agentic-filesystem && mkdir -p ${dirs.join(' ')}`,
 ...Object.entries(files).map(([n,t])=>`cat > ${n} <<'KIT_EOF'\n${t}KIT_EOF`),'chmod +x scripts/*','echo "Created $(pwd)"',''].join('\n'))};
 // Progress, kept in this browser only
+const track=()=>{const all=[...document.querySelectorAll('.step input')],next=all.find(c=>!c.checked&&c.id!='c-mcp'),step=next?.closest('.step');
+$('progress').innerHTML=`<strong>${all.filter(c=>c.checked).length} of ${all.length} done.</strong> `+(next?`Next: <a href="#${step.id}">${step.querySelector('.tag').textContent}, ${step.querySelector('h3').textContent}</a>`:'Next: <a href="#cleanup">Clean up to stop the charges</a>')};
 let done={};try{done=JSON.parse(localStorage.getItem('afs-lab')||'{}')}catch{}
-document.querySelectorAll('.step input').forEach(c=>{c.checked=!!done[c.id];c.onchange=()=>{done[c.id]=c.checked;try{localStorage.setItem('afs-lab',JSON.stringify(done))}catch{}}});
+document.querySelectorAll('.step input').forEach(c=>{c.checked=!!done[c.id];c.onchange=()=>{done[c.id]=c.checked;try{localStorage.setItem('afs-lab',JSON.stringify(done))}catch{}track()}});track();
 document.querySelectorAll('.stack').forEach(t=>{const h=[...t.rows[0].cells].map(c=>c.textContent);[...t.tBodies[0].rows].forEach(r=>[...r.cells].forEach((c,i)=>c.dataset.l=h[i]))});
 }</script></body></html>
