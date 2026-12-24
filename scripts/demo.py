@@ -70,7 +70,7 @@ def main():
     s.add_argument("session")
     o = sub.add_parser("ops", help="run an ONTAP operation")
     o.add_argument("action", choices=["secure-root", "configure", "snapshot", "restore", "snapshots", "prepare-data",
-                                      "lock-data", "agent-homes", "check-ransomware", "svm-certificate"])
+                                      "lock-data", "agent-homes", "check-ransomware", "svm-certificate", "purge-deleted"])
     o.add_argument("--volume", default="agent_ws")
     o.add_argument("--snapshot", default="before-rogue-run")
     args = p.parse_args()
@@ -78,7 +78,8 @@ def main():
     if args.cmd == "ops":
         client = session.client("lambda", config=Config(read_timeout=200, retries={"max_attempts": 0}))
         event = {"action": args.action, "volume": args.volume, "snapshot": args.snapshot}
-        function = {"snapshot": "Snapshot", "snapshots": "Snapshot", "restore": "Restore", "check-ransomware": "Monitor", "svm-certificate": "Bootstrap"}.get(args.action, "Ops")
+        function = {"snapshot": "Snapshot", "snapshots": "Snapshot", "restore": "Restore", "check-ransomware": "Monitor", "svm-certificate": "Bootstrap",
+                    "purge-deleted": "Bootstrap"}.get(args.action, "Ops")
         r = client.invoke(FunctionName=output("storage", f"{function}FunctionName"), Payload=json.dumps(event))
         body, failed = json.loads(r["Payload"].read()), "FunctionError" in r
     else:

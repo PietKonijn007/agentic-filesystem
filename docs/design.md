@@ -17,9 +17,9 @@ system; actions go through MCP.
 | 4 | Golden image, private homes | Each agent's home is a FlexClone of the golden volume; it can't change the skills or mount another agent's home |
 | 5 | Real agents | Finance and marketing LangChain agents answer correctly from one shared copy of the data, continue from their own memory and state in new sessions, and are refused each other's files |
 | 6 | Undo one agent | A false memory is removed by restoring one home; the other agent is unchanged |
-| 7 | File path vs MCP | Same question, same documents, two access paths; tokens, tool calls and elapsed time are compared |
+| 7 | File path vs MCP | Same questions, documents and model over direct files and a separate MCP server; correct answers, time from p50 to p99 and tokens are compared |
 
-Scene 0 gates everything else. Scene 7 is not built.
+Scene 0 gates everything else. Scene 7 was measured with up to 300 agents, see [the business case](business-case.html).
 
 ## Architecture (single account, us-east-1)
 

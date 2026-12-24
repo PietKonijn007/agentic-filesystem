@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agents on files business case</title>
+<meta name="claude:search" content="A business case for giving a few hundred AI agents direct access to company files on FSx for NetApp ONTAP, compared with a separate MCP server. It has measured accuracy, response times from p50 to p99, costs with a calculator readers can change, risks, and every measurement in tables. White page with green bands and charts. Also known as a benchmark report or decision paper.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e6f2eb);--mist:light-dark(#eafaf2,#0e2118);--line:light-dark(#c5dfd2,#28483a);--soft:light-dark(#47524c,#a9bfb3);--link:light-dark(#00693d,#4fd79b);--files:light-dark(#00a862,#1fae72);--tuned:light-dark(#2a6fdb,#4f8df0);--basic:light-dark(#d9641e,#d96a2b);--grey:light-dark(#7c8a83,#7f9288)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;line-height:1.12;text-wrap:balance}
+h1{font-size:clamp(32px,4.4vw,50px);line-height:1.05;margin:0 0 18px}h2{font-size:clamp(26px,3.4vw,38px);margin:0 0 14px}h3{font-size:22px;margin:36px 0 8px}
+p,li{max-width:70ch}p{margin:0 0 14px}a{color:var(--link)}
+.band{padding-block:clamp(32px,5vw,64px);padding-inline:max(5vw,16px)}.band>*{max-width:1160px;margin-inline:auto}
+.green{background:#00a862;color:#07130d}.mist{background:var(--mist)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:center}
+.top p{font-size:17px}.card{background:var(--bg);color:var(--ink);border-radius:10px;padding:clamp(16px,2.6vw,28px)}
+.card h2{font-size:21px;margin:0 0 14px}.card small{display:block;color:var(--soft);font-size:14px;margin-top:14px}
+.bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3.2em;gap:12px;align-items:center;padding:9px 0;font-size:15px}
+.bar div{position:relative;height:26px;background:var(--mist);border-radius:0 4px 4px 0}.bar i{display:block;height:100%;border-radius:0 4px 4px 0}
+.bar u{position:absolute;top:12px;height:2px;background:var(--ink)}.bar u::before,.bar u::after{content:"";position:absolute;top:-5px;height:12px;width:2px;background:var(--ink)}.bar u::after{right:0}
+.bar b{font:500 21px "Space Grotesk",sans-serif;text-align:end}
+nav{display:flex;gap:4px;padding:6px max(5vw,16px);background:var(--bg);border-bottom:1px solid var(--line);white-space:nowrap}
+nav a{padding:10px 12px;color:var(--ink);text-decoration:none;flex:none}nav a:hover{text-decoration:underline}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:5}}
+.scroll{overflow-x:auto}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:8px 48px}
+.two h3{margin-top:14px}.two ul{margin:0;padding-inline-start:20px}.two li{margin-bottom:8px}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:15px}
+th,td{text-align:start;vertical-align:top;padding:9px 16px 9px 0;border-bottom:1px solid var(--line)}th{font-size:14px;color:var(--soft);font-weight:600}
+.n{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}.prose td{white-space:normal}.prose td:first-child{font-weight:600}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 28px;margin-top:18px}
+figure{margin:0}figure svg{display:block;width:100%;height:auto}figcaption{font-size:16px;margin-bottom:4px}
+.key{display:flex;flex-wrap:wrap;gap:6px 24px;font-size:15px}.key span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;margin-inline-end:8px;background:var(--c)}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px 28px;margin:18px auto}
+label{font-size:15px;display:grid;gap:4px;align-content:end}input{font:16px Inter,sans-serif;min-height:44px;padding:8px 12px;border:1px solid var(--soft);border-radius:6px;background:var(--bg);color:var(--ink);width:100%}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}#say{font-size:18px}
+#money tr:last-child td{font-weight:600;border-top:2px solid var(--ink)}
+.warn{border:2px solid light-dark(#b3261e,#ff9d94);border-radius:8px;padding:14px 18px;margin:20px auto}.warn p{margin:0;max-width:none}
+details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:44px;cursor:pointer;font-weight:600}
+@media(max-width:800px){.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.bar{grid-template-columns:minmax(0,1fr) 3.2em}.bar span{grid-column:1/-1}}
+@page{size:A4 landscape;margin:11mm}
+@media print{:root{color-scheme:light}body{font-size:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}nav{display:none}.band{padding:16px 10px}h1{font-size:32px}h2{font-size:24px}h3{font-size:17px;margin-top:20px}h2,h3,summary{break-after:avoid}table{font-size:10.5px}th{font-size:10.5px}th,td{padding:4px 10px 4px 0}tr,figure,.card,.warn{break-inside:avoid}.scroll{overflow:visible}.top p,#say{font-size:14px}.bar,.key,label,input{font-size:12px}.bar div{height:20px}.bar u{top:9px}input{min-height:0;padding:4px 8px}summary{min-height:0;padding:12px 0 2px}.charts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style></head><body>
+
+<header class="band green"><div class="top"><div>
+<h1>Agents that work directly on files get more calculations right</h1>
+<p>We let 300 AI agents answer questions about the same 1,800 contracts at the same moment. Some agents opened the files directly on Amazon FSx for NetApp ONTAP. Others went through a separate MCP server.</p>
+<p>Agents with direct files got 93% of the calculations right, against 72% through a well-tuned MCP server. No question failed on either path.</p>
+</div><div class="card"><h2>Calculations answered correctly, 300 agents</h2><!--BARS-->
+<small>192 questions per path. The thin line is the 95% range for each result.</small></div></div></header>
+
+<nav class="scroll" aria-label="Sections"><a href="#decision">Decision</a><a href="#case">The case</a><a href="#results">Results</a><a href="#costs">Costs</a><a href="#storage">Why FSx for ONTAP</a><a href="#risks">Before production</a><a href="#tables">All measurements</a><a href="#method">Method</a></nav>
+
+<section class="band" id="decision"><div>
+<h2>Put the agents' data on FSx for ONTAP and let them work on the files</h2>
+<p>For documents that agents search, compare and calculate with, give each agent read-only file access and a locked-down command tool. Keep MCP for actions, such as creating a ticket, and for systems that have no files.</p>
+<div class="two"><div><h3>What the measurements support</h3><ul>
+<li><strong>More correct answers.</strong> Over all questions, 98% were right with direct files, 91% with the tuned MCP server and 77% with the basic one.</li>
+<li><strong>Steadier access under load.</strong> With 300 agents searching at once, 99% of repeated searches finished within 0.32 s on files and within 0.76 s through MCP.</li>
+<li><strong>Room to grow.</strong> The smallest FSx for ONTAP system used at most <!--CPU-->% of its processor, as a one-minute average.</li></ul></div>
+<div><h3>What they do not support</h3><ul>
+<li><strong>Faster answers in general.</strong> Direct files were about 2.5 s slower on lists, and about 1 s faster on calculations. Lookups took the same time.</li>
+<li><strong>A better p99.</strong> It was 21.0 s against 23.0 s, which is within the noise.</li>
+<li><strong>That only files can do this.</strong> The gain comes from running commands. Without them, agents on files scored the same as through MCP. We did not test an MCP server with a calculation tool.</li></ul></div></div>
+</div></section>
+
+<section class="band mist" id="case"><div>
+<h2>The case: 300 contract managers, each with an agent</h2>
+<p>A made-up company has 300 contract managers. Each asks an agent about supplier contracts. We created 1,800 contracts in 60 portfolios of 30, so we know every right answer. The heaviest moment is the test: all 300 ask at the same second.</p>
+<div class="scroll"><table class="prose"><thead><tr><th>Question type</th><th>Example</th><th>What makes it hard</th></tr></thead><tbody>
+<tr><td>Lookup</td><td>What are the notice period and the liability cap in our contract with this supplier?</td><td>Find one contract</td></tr>
+<tr><td>List</td><td>Which contracts renew automatically in the first quarter of 2027, and what do they cost together?</td><td>Find 4 of 30 contracts and add 4 fees</td></tr>
+<tr><td>Calculation</td><td>In how many contracts may the supplier raise the fee by 5% or more, and what do those cost together?</td><td>Find about 12 of 30 contracts, count them and add their fees</td></tr></tbody></table></div>
+<h3>The paths we compared</h3>
+<div class="scroll"><table class="prose"><thead><tr><th>Path</th><th>How the agent reaches the contracts</th><th>What it can do</th></tr></thead><tbody>
+<tr><td>Direct files</td><td>Mounts the ONTAP volume over NFS, read-only</td><td>List, search lines, open a contract, and run commands that combine and add up</td></tr>
+<tr><td>Direct files, no commands</td><td>The same mount</td><td>List, search lines, open a contract</td></tr>
+<tr><td>MCP tuned</td><td>Calls a separate server in another network, which reads the same volume</td><td>The same three tools as the row above</td></tr>
+<tr><td>MCP basic</td><td>The same server</td><td>Keyword search with ten results a page, and open a contract, like many ready-made connectors</td></tr></tbody></table></div>
+<p>We also added 20 and 80 ms of network delay between the agents and the MCP server, as if it ran further away. All paths used the same model, Kimi K2.5 on Amazon Bedrock.</p>
+</div></section>
+
+<section class="band" id="results"><div>
+<h2>Commands make the difference on hard questions</h2>
+<p>A language model adds up long lists unreliably. With direct files, agents ran a command for 186 of the 192 calculations. On list questions, the basic MCP server returned ten results a page. Agents that answered wrongly had searched once on average, and those that answered correctly almost three times.</p>
+<!--QUALITY-->
+<h3>Time to answer, from p50 to p99</h3>
+<p>p50 is the middle answer: half are faster. At p99, only 1 in 100 is slower. Seconds, with 300 agents asking at once.</p>
+<p class="key"><span style="--c:var(--files)">Direct files</span><span style="--c:var(--tuned)">MCP tuned</span><span style="--c:var(--basic)">MCP basic</span></p>
+<div class="charts"><!--PANELS--></div>
+<!--TIMES-->
+<p>Most of this time is the model thinking. Reading the contracts took 0.05 s of the average answer through the tuned MCP server and 0.5 s with commands on files.</p>
+<h3>How sure are these differences?</h3>
+<p>These are 95% ranges for direct files minus MCP. If a range includes 0, the test shows no clear difference. A negative time means direct files were faster.</p>
+<!--DIFFERENCES-->
+<h3>One search, without the model</h3>
+<p>This isolates the path to the data. All 300 agents run the same kind of search over 30 contracts at once. Seconds.</p>
+<!--SEARCHES-->
+<p>With 30 agents, a repeated search took about 0.04 s on both paths. The gap appears under load. The MCP path had two servers with 8 processors each; more servers would probably narrow it.</p>
+</div></section>
+
+<section class="band mist" id="costs"><div>
+<h2>The money is in the wrong answers, not the infrastructure</h2>
+<p>The error rates, tokens and waiting times below are measured. The way your people work is an assumption, so change these numbers to fit.</p>
+<form id="calc" onsubmit="return false">
+<label>Agents' users<input id="c-users" type="number" min="1" value="300"></label>
+<label>Questions per user per working day<input id="c-day" type="number" min="0" step="any" value="8"></label>
+<label>Share of list questions, %<input id="c-list" type="number" min="0" max="100" value="30"></label>
+<label>Share of calculations, %<input id="c-calculation" type="number" min="0" max="100" value="20"></label>
+<label>Minutes to find and correct a wrong answer<input id="c-minutes" type="number" min="0" step="any" value="10"></label>
+<label>Cost of an hour of work, $<input id="c-hour" type="number" min="0" step="any" value="50"></label></form>
+<div class="scroll"><table id="money"><thead><tr><th>Per year</th><th class="n">Direct files</th><th class="n">MCP tuned</th><th class="n">MCP basic</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="say" aria-live="polite"></p>
+<p>What the numbers include:</p><ul>
+<li>220 working days a year. The questions that are neither lists nor calculations are lookups.</li>
+<li>Someone notices and corrects every wrong answer. One that nobody notices can cost far more, for example a missed cancellation date.</li>
+<li>Model: $0.60 per million input tokens and $3.00 per million output tokens.</li>
+<li>Storage: FSx for ONTAP Multi-AZ with 1,024 GiB of SSD and 128 MBps, about $410 a month. All tested paths read from it, so all carry the cost. The test itself ran on the Single-AZ version.</li>
+<li>MCP server: two c7g.2xlarge servers and a load balancer, as tested. It can probably be smaller.</li>
+<li>Not included: AgentCore, backups, network traffic, and the people who build and run each path. An MCP server adds one more service to run.</li>
+<li>AWS list prices for us-east-1, looked up on 25 December 2026, without discounts.</li></ul>
+</div></section>
+
+<section class="band" id="storage"><div>
+<h2>Why FSx for ONTAP and not just any file system</h2>
+<p>The accuracy gain comes from working on files with commands, so another shared file system may give it too. We did not compare file systems. These are the reasons to choose FSx for ONTAP for agents in production, with what we saw in our lab.</p>
+<div class="scroll"><table class="prose"><thead><tr><th>Need</th><th>What FSx for ONTAP does</th><th>What we saw</th></tr></thead><tbody>
+<tr><td>Agents see only their data</td><td>Links each agent's network to a fixed user and applies the file permissions</td><td>The marketing agent could not read payroll, even when it claimed to be finance</td></tr>
+<tr><td>Undo an agent's mistake</td><td>Snapshots of a volume, restored in place</td><td>Deleted files were back in 1.2 s on a small volume. A false memory was removed from one agent without touching the other</td></tr>
+<tr><td>Start every agent equipped</td><td>FlexClone: a writable copy that shares unchanged data</td><td>Each agent got its own home from one approved image and could not change the approved skills</td></tr>
+<tr><td>Notice damage</td><td>Built-in ransomware detection that takes snapshots</td><td>Switched on, and a test alert arrived by email. We did not simulate an attack</td></tr>
+<tr><td>One copy of company data</td><td>The same files over NFS for Linux and SMB for Windows</td><td>All agents read one shared volume over NFS. SMB was not tested</td></tr>
+<tr><td>Carry the load</td><td>Capacity and throughput are set separately</td><td>At most <!--CPU-->% processor, <!--NETWORK-->% network and <!--DISK-->% disk throughput, as one-minute averages on the smallest system. Bursts within a minute can be higher</td></tr></tbody></table></div>
+</div></section>
+
+<section class="band mist" id="risks"><div>
+<h2>What to settle before production</h2>
+<div class="warn"><p><strong>The command tool needs strict limits.</strong> It gives the agent a shell, and the agent can be misled by text in a document. Give it a read-only mount, no internet, no stored credentials and a time limit. In our lab, only the benchmark agent had this tool; the finance and marketing agents did not.</p></div>
+<div class="scroll"><table class="prose"><thead><tr><th>Open point</th><th>Why it matters</th><th>How to settle it</th></tr></thead><tbody>
+<tr><td>MCP with a calculation tool</td><td>It could close most of the accuracy gap</td><td>Add the tool to the tuned server and repeat the test. Do this first: it decides how strong the claim is</td></tr>
+<tr><td>Your model and your documents</td><td>We used one model and made-up contracts with standard wording</td><td>Repeat with about 100 real questions that have known answers</td></tr>
+<tr><td>Multi-AZ</td><td>Production needs it; we measured Single-AZ</td><td>Repeat the 300-agent run on Multi-AZ, and test a failover</td></tr>
+<tr><td>Support by AWS</td><td>AWS documents mounting NFS inside AgentCore, but names EFS and S3 Files only. FSx for ONTAP worked in our test</td><td>Ask AWS for written confirmation</td></tr>
+<tr><td>Mounting at the right moment</td><td>In earlier runs, agents mounted at startup and shared copied connections. File access stalled twice for about ten minutes. It did not return after the change; the cause is likely, not proven</td><td>Mount on the first request, and give each session its own name. Watch for stalls in a run of several days</td></tr>
+</tbody></table></div>
+<h3>Proposed next steps</h3>
+<ol><li>Test the MCP server with a calculation tool.</li><li>Run a pilot with 20 to 30 contract managers on real, non-sensitive contracts. Count wrong answers and the time to correct them.</li><li>Put the measured numbers in the calculator above, then decide on the rollout to 300.</li></ol>
+</div></section>
+
+<section class="band" id="tables"><div>
+<h2>All measurements</h2>
+<p>The run of 24 December 2026: 5,280 answers and 13,200 searches. Open a table to see every path and question type. “MCP tuned” and “MCP basic” without a distance had no added delay.</p>
+<!--TABLES-->
+</div></section>
+
+<section class="band mist" id="method"><div>
+<h2>How we measured</h2><ul>
+<li>300 agents ran in separate AgentCore sessions in us-east-1. All asked at the same moment, in two rounds per path, with the order of the paths reversed in the second round. That gives 600 questions per path, and 60 per path with 30 agents.</li>
+<li>A program compared the last line of each answer with the known result. A list counts as correct only when every supplier and the total are right.</li>
+<li>Agents used 50 portfolios. The other 10 had served to tune the prompts and tools, and were left out.</li>
+<li>Each path used other sessions, so no path profited from files an agent had already read. The storage itself could keep contracts in memory for every path.</li>
+<li>Time to answer excludes connecting to the MCP server, which took 0.08 s on average, or 0.6 s with 80 ms of delay. The table “Seconds seen by the user's side” includes it, and so does the calculator.</li>
+<li>Percentiles are measured values, not estimates. With 600 answers, 6 lie at or above p99. With about 200 per question type, 2 or 3 do, so read those p99 values as an indication.</li>
+<li>The ranges for differences come from drawing whole portfolios at random 2,000 times, because questions about the same portfolio are alike.</li>
+<li>The delay was added between the agents and the MCP server, not between the MCP server and the storage.</li></ul>
+</div></section>
+
+<script>{
+const $=i=>document.getElementById(i),M=/*MODEL*/;
+const arms=Object.values(M),ids=['users','day','list','calculation','minutes','hour'],money=v=>'$'+Math.round(v).toLocaleString('en-US'),count=v=>Math.round(v).toLocaleString('en-US');
+const storage=12*(1024*.25+128*1.2),server=8760*(2*.29+.0225);
+const draw=()=>{
+const v=Object.fromEntries(ids.map(i=>[i,Math.max(0,+$('c-'+i).value||0)]));
+const list=Math.min(100,v.list)/100,calc=Math.min(1-list,v.calculation/100),mix={lookup:1-list-calc,portfolio:list,analysis:calc},n=v.users*v.day*220;
+const sum=(m,k)=>n*Object.entries(mix).reduce((t,[q,s])=>t+s*m[q][k],0);
+const r=arms.map((m,i)=>{const wrong=sum(m,'wrong'),fix=wrong*v.minutes/60*v.hour,wait=sum(m,'wait')/3600*v.hour,tokens=(sum(m,'in')*.6+sum(m,'out')*3)/1e6,mcp=i?server:0;
+return{wrong,fix,wait,tokens,mcp,total:fix+wait+tokens+mcp+storage}});
+$('rows').innerHTML=[['Questions',()=>count(n)],['Wrong answers',x=>count(x.wrong)],['Correcting wrong answers',x=>money(x.fix)],['Waiting for answers',x=>money(x.wait)],['Model tokens',x=>money(x.tokens)],['Storage',()=>money(storage)],['MCP server',x=>money(x.mcp)],['Total',x=>money(x.total)]]
+.map(([t,f])=>`<tr><td class="name">${t}</td>${r.map(x=>`<td class="n">${f(x)}</td>`).join('')}</tr>`).join('');
+const [a,b]=r,fewer=b.wrong-a.wrong,extra=storage+a.tokens-b.tokens+a.wait-b.wait,s=extra/(fewer*v.hour)*3600;
+$('say').textContent=(b.total>=a.total?`With these numbers, direct files cost ${money(b.total-a.total)} a year less than the tuned MCP server. `:`With these numbers, direct files cost ${money(a.total-b.total)} a year more than the tuned MCP server. `)
++(fewer>0&&v.hour>0&&extra>0?`Even if direct files had to carry the whole storage bill and the MCP server were free, they would pay for themselves once correcting a wrong answer takes more than ${s<90?Math.ceil(s)+' seconds':(s/60).toFixed(1)+' minutes'}.`:'')};
+$('calc').addEventListener('input',draw);
+const h=window.claude?.hot;h?.snapshot?.(()=>Object.fromEntries(ids.map(i=>[i,$('c-'+i).value])));
+const start=d=>{ids.forEach(i=>{if(d&&d[i]!=null)$('c-'+i).value=d[i]});draw()};
+draw();if(h?.ready)h.ready(start);else if(h?.data)start(h.data);
+}</script>
+</body></html>

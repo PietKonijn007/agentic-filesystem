@@ -329,10 +329,38 @@ scripts/demo.py agent home --agent marketing</code></pre>
 <p>In the listing, each fact names the file or conversation it came from. That helps you find out where a wrong one started.</p>
 <h4>What it proves</h4><p>With one volume per agent, you can undo one agent's mistake without touching the others or the company data. The restore affects all users of that agent.</p></div></article>
 
-<article class="step"><header><span class="tag no">Next version: read only</span><h3>Is a file path cheaper than a tool call?</h3><p>Files compared with MCP.</p></header><div>
-<h4>Why it matters</h4><p>When an agent reads documents through a tool server, whole files often pass through the model's context, one call at a time. You pay for those tokens.</p>
-<h4>How it will work</h4><p>The same agent answers the same question over the same documents twice: once through an MCP tool, and once by searching the mounted files with code and sending only the matches to the model. You compare tokens, calls and elapsed time.</p>
-<h4>What to expect</h4><p>Anthropic reported one workflow falling from 150,000 to 2,000 tokens when tools were <a href="https://www.anthropic.com/engineering/code-execution-with-mcp">used through code</a>. That is a different workload, so measure your own. MCP remains the right choice for actions such as opening a ticket.</p></div></article>
+<article class="step"><header><span class="tag">Optional: extra cost</span><h3>Do agents work better on files or through MCP?</h3><p>The same questions, documents and model, over different paths.</p><label><input type="checkbox" id="c-mcp"> Done</label></header><div>
+<h4>Why it matters</h4><p>Many teams put an MCP server between their agents and their documents. That is one more service to run, and it decides what the agent can do with the data. Here you measure what that means for correct answers, waiting time and tokens.</p>
+<h4>What you compare</h4>
+<ul><li><strong>Direct files:</strong> the agent mounts 1,800 made-up contracts read-only. It can search them and run commands, for example to add up fees.</li>
+<li><strong>Direct files, no commands:</strong> the same mount, with only the tools that the tuned MCP server offers. This shows how much the commands contribute.</li>
+<li><strong>MCP tuned:</strong> a separate server in another network reads the same volume and returns only matching lines.</li>
+<li><strong>MCP basic:</strong> the same server with keyword search and whole documents, like many ready-made connectors.</li></ul>
+<h4>Set it up</h4><p>You need access to Kimi K2.5 in Amazon Bedrock. The two MCP servers cost about $0.60 an hour together, on top of the lab. Model use is extra.</p>
+<pre class="cmd"><code>scripts/deploy.sh benchmark          # contracts and benchmark agent
+scripts/deploy.sh benchmark-remote   # MCP servers in their own network</code></pre>
+<p>In <code>benchmark/documents.py</code>, compare <code>line_tools</code> with <code>run_command</code>. The first group is available on both paths. The second exists only for the agent with direct files.</p>
+<h4>Predict, then measure</h4><p>Which path gives the most correct answers? Which is fastest? Write it down, then run 30 agents at the same moment.</p>
+<pre class="cmd"><code>mkdir -p .build/results
+scripts/benchmark.py run --agents 30 --rounds 2 \
+  --arms files files_same_tools mcp_remote_tuned_0ms mcp_remote_basic_0ms \
+  --search-arms files mcp_remote_tuned_0ms --out .build/results/run.json
+scripts/benchmark.py details .build/results/run.json --folder .build/results</code></pre>
+<p>The first command prints a summary. The second writes every answer and the percentiles from p50 to p99 as CSV files.</p>
+<h4>What we measured with 300 agents</h4>
+<div class="scroll"><table class="stack"><thead><tr><th>Path</th><th>All correct</th><th>Calculations correct</th><th>p50</th><th>p95</th><th>p99</th></tr></thead><tbody>
+<tr><td>Direct files</td><td>98%</td><td>93%</td><td>7.6 s</td><td>16.1 s</td><td>21.0 s</td></tr>
+<tr><td>Direct files, no commands</td><td>90%</td><td>68%</td><td>5.5 s</td><td>17.8 s</td><td>24.6 s</td></tr>
+<tr><td>MCP tuned</td><td>91%</td><td>72%</td><td>5.4 s</td><td>17.5 s</td><td>23.0 s</td></tr>
+<tr><td>MCP basic</td><td>77%</td><td>71%</td><td>8.0 s</td><td>21.1 s</td><td>25.5 s</td></tr></tbody></table></div>
+<p>There were 600 questions per path, 192 of them calculations over about 12 contracts. No question failed.</p>
+<h4>What it proves</h4><p>Agents that can run commands on the files calculate correctly more often. Files alone don't do it: without commands they score like the tuned MCP server. Direct files are not faster in general, because the model takes most of the time. The difference at p99 is within the noise.</p>
+<p>A single search is steadier on files under load: with 300 agents, 99% of repeated searches finished within 0.32 s, against 0.76 s through MCP.</p>
+<div class="warn"><p><strong>Commands need strict limits.</strong> A command tool gives the agent a shell, and text in a document can mislead an agent. Give it a read-only mount, no internet, no stored credentials and a time limit. The finance and marketing agents in this lab don't have this tool.</p></div>
+<h4>Remove it again</h4><p>This deletes the contracts, the benchmark agent and the MCP servers, but keeps the rest of the lab.</p>
+<pre class="cmd"><code>scripts/deploy.sh benchmark-delete</code></pre>
+<details><summary>Check yourself: would an MCP server with a calculation tool do as well?</summary><p>Perhaps. We did not test it. The gain comes from being able to calculate, so such a tool could close much of the gap. With files, the agent gets this from standard commands, and nobody has to build and run a tool for each kind of question.</p></details>
+<details><summary>Check yourself: why does every agent mount the volume on its first request?</summary><p>AgentCore starts sessions from a copy of a container that is already running. A mount made at startup is copied too. In our first runs, 300 agents shared two connections, and file access stalled twice for about ten minutes. The stalls did not return after we moved the mount to the first request. That this was the cause is likely, not proven.</p></details></div></article>
 </div></section>
 
 <section class="band" id="cleanup"><div>
@@ -344,9 +372,11 @@ scripts/deploy.sh data</code></pre>
 <h2>Clean up to stop the charges</h2>
 <p>This deletes every stack and all data in them. The script asks you to type <code>destroy</code> first.</p>
 <pre class="cmd"><code>scripts/deploy.sh destroy</code></pre>
+<p>The script first purges deleted volumes from ONTAP. ONTAP keeps them for 12 hours, and refuses to delete the golden volume while a deleted clone is among them. After the purge, deleted volumes can't be brought back.</p>
+<div class="warn"><p><strong>Read the last lines.</strong> If the script ends with <code>NOT REMOVED</code>, part of the lab still exists and still costs money. Run the command again. If the storage still can't be deleted, run it again 12 hours after the clones were deleted.</p></div>
 <p>Then check two things. In our tests, AWS kept a final backup of every volume we deleted, and backups are billed. The script lists the FSx backups in the Region. Check which ones belong to this lab, then delete each with <code>aws fsx delete-backup --region us-east-1 --backup-id BACKUP_ID</code>. If the network stack fails to delete, AgentCore may still be releasing its network interfaces; wait and run the command again. FSx is deleted before the network, so its charges have already stopped by then. The bucket with the audit trail stays on purpose; delete it yourself when you no longer need it.</p>
 <h3 style="margin-top:36px">Before you take this to production</h3>
-<ul><li>Use a Multi-AZ file system. This lab uses one Availability Zone.</li><li>Give each agent or team its own volume, and each tenant its own storage virtual machine.</li><li>Connect Active Directory if your documents use Windows permissions.</li><li>Automate snapshots before risky runs. Set <code>ALERT_EMAIL</code> when you deploy the storage, so that ransomware alerts reach someone.</li><li>Copy backups to a separate AWS account. This lab keeps seven days of backups in the same account.</li><li>Decide whether file traffic needs client encryption, with Kerberos or IPsec.</li><li>Test your own workload for throughput and session start time. This lab measures neither at scale.</li></ul>
+<ul><li>Use a Multi-AZ file system. This lab uses one Availability Zone.</li><li>Give each agent or team its own volume, and each tenant its own storage virtual machine.</li><li>Connect Active Directory if your documents use Windows permissions.</li><li>Automate snapshots before risky runs. Set <code>ALERT_EMAIL</code> when you deploy the storage, so that ransomware alerts reach someone.</li><li>Copy backups to a separate AWS account. This lab keeps seven days of backups in the same account.</li><li>Decide whether file traffic needs client encryption, with Kerberos or IPsec.</li><li>Test your own questions, documents and model with the last scene, on a Multi-AZ file system.</li></ul>
 </div></section>
 
 <section class="band mist" id="trouble"><div>

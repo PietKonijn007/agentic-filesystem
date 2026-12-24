@@ -271,7 +271,7 @@ Resources:
   BootstrapFunction:
     Type: AWS::Lambda::Function
     Properties:
-      Description: Read the certificate of the storage virtual machine, during setup
+      Description: Read a certificate during setup, purge deleted volumes during removal
       Runtime: python3.12
       Architectures: [arm64]
       Handler: handler.handler
@@ -285,7 +285,7 @@ Resources:
         SecurityGroupIds: [Fn::ImportValue: !Sub "${FoundationStack}-OpsSg"]
       Environment:
         Variables:
-          ACTIONS: svm-certificate
+          ACTIONS: svm-certificate,purge-deleted
           ONTAP_HOST: !Sub management.${FileSystem}.fsx.${AWS::Region}.amazonaws.com
           SECRET_ARN: !Ref AdminSecret
           SVM: agents

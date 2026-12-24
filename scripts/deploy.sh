@@ -136,9 +136,19 @@ destroy)
         case $list in *VersionId*) aws s3api delete-objects --bucket "$bucket" --delete "$list" >/dev/null ;; esac
       done
     fi
+    # ONTAP keeps deleted clones for 12 hours, and refuses to delete the golden volume until they are purged.
+    if [ $s = storage ] && [ -n "$(output storage FileSystemId 2>/dev/null || true)" ]; then
+      echo "Purging deleted volumes from ONTAP's recovery queue"
+      scripts/demo.py ops purge-deleted || echo "The purge failed. If the storage cannot be deleted now, see 'Remove' in README.md."
+    fi
     echo "Deleting $PREFIX-$s"
     aws cloudformation delete-stack --stack-name "$PREFIX-$s"
-    aws cloudformation wait stack-delete-complete --stack-name "$PREFIX-$s"
+    if ! aws cloudformation wait stack-delete-complete --stack-name "$PREFIX-$s"; then
+      aws cloudformation describe-stack-events --stack-name "$PREFIX-$s" \
+        --query "StackEvents[?ResourceStatus=='DELETE_FAILED'].[LogicalResourceId,ResourceStatusReason]" --output text | head -3
+      echo "NOT REMOVED: $PREFIX-$s. What is left still costs money. See 'Remove' in README.md, then run destroy again."
+      exit 1
+    fi
   done
   aws secretsmanager delete-secret --secret-id $PREFIX-mcp-tls --force-delete-without-recovery >/dev/null 2>&1 || true
   echo "The bucket with the audit trail stays (agentic-fs-security-auditbucket-...). Delete it yourself if you do not need it."

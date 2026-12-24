@@ -14,7 +14,7 @@ points for 7 and 8, and repeat the tests from inside a container.
 |---|---|---|---|---|
 | 1 | Writable root folder | Fixed | ONTAP lists the read-only policy on the root volume | Mount test from inside an agent |
 | 2 | Data can leave through S3 or DNS | Fixed | S3 endpoint allows only the ECR image layers; DNS firewall blocks all names that are not allowed | Download and DNS test from inside an agent. The DNS list allows all AWS names in the Region |
-| 3 | Storage function has full control | Fixed | Restore was refused by the wrong function and on a volume that is not allowed; the functions sign in as administrator of one storage virtual machine | A separate function with the file system password remains, for setup only |
+| 3 | Storage function has full control | Fixed | Restore was refused by the wrong function and on a volume that is not allowed; the functions sign in as administrator of one storage virtual machine | A separate function with the file system password remains, for setup and removal. It can purge deleted volumes for good, but refuses while an agent home or the documents volume exists |
 | 4 | Users share memory | Fixed | Felix could not see what Fiona had stored; Fiona could, in a new session. A user of another department was refused | - |
 | 5 | Test functions and root shell | Fixed | Finance refused `read`, `home`, `survey` and `wipe`. The platform runtime refused `read`. The shell was refused on both | `LAB_CHECKS=on` brings the test functions back for the workshop: turn it off afterwards |
 | 6 | Nobody would notice an attack | Mostly fixed | Audit trail is delivering, flow logs and GuardDuty are active, ransomware check runs every five minutes, and a test alarm arrived by email | The alarm was triggered by hand; detection of a real attack was not simulated. No ONTAP file access audit, no ransomware detection on the shared company data |
@@ -26,7 +26,7 @@ points for 7 and 8, and repeat the tests from inside a container.
 | 12 | File traffic is not encrypted by the client | **Open** | - | Ask AWS whether this path is encrypted automatically; otherwise Kerberos or IPsec |
 | 13 | Agent roles too wide | Fixed | Deployed: one role per agent, with its own logs and one model | Budget alarm |
 | 14 | Build can change silently | Mostly fixed | Image and packages pinned by hash, fixed tags, scan on push | Image signing |
-| 15 | Benchmark agent runs model-written commands | **Open** | - | Delete the benchmark after the measurements |
+| 15 | Benchmark agent runs model-written commands | Removed with the lab | - | It comes back when you deploy the benchmark: delete it after the measurements |
 | 16 | One agent can slow down others | Mostly fixed | 32 MBps limit on each home; request size and parallel questions are limited | Limits per user |
 
 The first review used a root shell inside the container. That shell is now blocked, so those tests were not repeated.

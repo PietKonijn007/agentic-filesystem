@@ -1,11 +1,15 @@
 # Benchmark results: files against MCP
 
+The [business case](../business-case.html) explains these results and shows every percentile in tables.
+
 Measured on 24 December 2026 in us-east-1. Agents answer questions about 1,800 example contracts on FSx for NetApp ONTAP
 (SINGLE_AZ_1, 1,024 GiB, 128 MBps). Model: Kimi K2.5 on Amazon Bedrock. All agents of a round ask at the same moment.
 
 **Use the files in this folder** (`answers.csv`, `searches.csv`, `percentiles.csv`, from `raw/v4-30.json` and `raw/v4-300.json`).
 
 ## 300 agents, 600 questions per path, no failed questions
+
+"Calculations" are the 192 questions per path that count and add about 12 contracts.
 
 | Path | Correct | Calculations correct | p50 s | p95 s | p99 s | Input tokens |
 |---|---|---|---|---|---|---|

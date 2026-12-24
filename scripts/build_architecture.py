@@ -236,7 +236,7 @@ figure{{margin:0 auto}}figure svg{{display:block;width:100%;min-width:1080px;hei
 @media(max-width:600px){{.stack thead{{display:none}}.stack tr{{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}}.stack td{{border:0;padding:3px 0}}}}
 </style></head><body>
 <header><h1>Every agent has its own home, and all agents share one set of data</h1>
-<p>This is the lab as deployed in AWS on 24 December 2026. Users sign in, and each agent accepts only its own group. Agents reach storage only as files, over a private network. Storage administration takes a separate path that agents can't use.</p></header>
+<p>This is the lab as deployed in AWS on 24 December 2026, including the benchmark. It was removed after the tests. Users sign in, and each agent accepts only its own group. Agents reach storage only as files, over a private network. Storage administration takes a separate path that agents can't use.</p></header>
 <section><figure><div class="scroll" tabindex="0" role="region" aria-label="Architecture diagram, scrolls sideways on small screens">{svg.format("", "")}</div>
 <figcaption>Green lines carry files, blue lines start agents, and dashed orange lines are storage administration. The benchmark subnet and both MCP servers exist only to compare file access with MCP.</figcaption></figure></section>
 <section><h2>The storage system decides who sees what</h2><p><span>ONTAP ties each agent subnet to one fixed user and ignores the user ID that an agent claims.</span></p>{table(*access)}</section>

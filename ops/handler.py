@@ -5,7 +5,7 @@ One file, five Lambda functions. ACTIONS says what each may do, so that IAM can 
   snapshot  snapshot, snapshots
   restore   restore
   monitor   check-ransomware (on a schedule)
-  bootstrap svm-certificate: during setup only, and the only one that signs in to the file system as fsxadmin
+  bootstrap svm-certificate, purge-deleted: during setup and removal only, and the only one that signs in as fsxadmin
 
 Events: {"action": "...", "volume": "...", "snapshot": "..."}. The caller names an action and at most a volume from
 the list for that action. Network ranges come from the configuration, never from the caller.
@@ -219,6 +219,35 @@ def svm_certificate():
     return {"certificate": base64.b64encode(newest["public_certificate"].encode()).decode(), "expires": newest["expiry_time"]}
 
 
+def purge_deleted():
+    """Empty ONTAP's recovery queue, so that the golden volume can be deleted.
+
+    ONTAP keeps a deleted volume for 12 hours. A deleted clone still counts as a clone in that time, and ONTAP refuses
+    to delete its parent. This ends the chance to bring deleted volumes back, so it runs only when the lab is being
+    removed: as long as a home or the documents volume exists, it refuses.
+    """
+    svm, path = os.environ["SVM"], "/private/cli/volume/recovery-queue"
+    live = {v["name"] for v in call("GET", "/storage/volumes", **{"svm.name": svm})["records"]} & (HOMES | {DATA_VOLUME})
+    if live:
+        raise RuntimeError(f"refused, these volumes still exist: {', '.join(sorted(live))}")
+
+    def queue():
+        return [r["volume"] for r in call("GET", path, vserver=svm).get("records", [])]
+    found = left = queue()
+    for volume in found:
+        try:
+            call("POST", f"{path}/purge", {"vserver": svm, "volume": volume})
+        except RuntimeError as e:  # ONTAP forgets a finished purge job at once; the queue shows whether it worked
+            if "GET /cluster/jobs/" not in str(e) or ": 404 " not in str(e):
+                raise
+    for _ in range(12):
+        left = queue()
+        if not left:
+            return {"purged": found}
+        time.sleep(5)
+    raise RuntimeError(f"still in the recovery queue: {', '.join(left)}")
+
+
 def check_ransomware():
     """Log a line that starts with RANSOMWARE_ALERT for each suspicious volume. A CloudWatch alarm watches for it."""
     found = call("GET", "/storage/volumes", **{
@@ -246,6 +275,8 @@ def handler(event, _context):
 
     if action == "svm-certificate":
         return svm_certificate()
+    if action == "purge-deleted":
+        return purge_deleted()
     if action == "secure-root":
         return secure_root()
     if action == "configure":

@@ -75,8 +75,15 @@ key figures. Nova Pro still sometimes skips a skill step, such as reading the sp
 
 Each of the five clone volumes deleted through CloudFormation left a final FSx backup, which is billed.
 
+### Deleted clones block the golden volume for 12 hours
+
+Seen while removing the lab on 24 December 2026. FSx refused to delete the golden volume ("one or more clones") although
+its clones were gone: ONTAP keeps deleted volumes in a recovery queue for 12 hours, and a deleted clone still counts.
+Purging the queue as `fsxadmin` through ONTAP's REST interface solved it. `scripts/deploy.sh destroy` now does this.
+
 ## Not verified
 
+- `destroy` with the built-in purge, in a complete run on AWS. The same purge calls worked by hand.
 - The agent with Claude. The account's Claude models answered "not available for this account".
 
 - QoS and FPolicy behaviour on FSx for ONTAP.

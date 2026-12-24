@@ -4,6 +4,7 @@ Demo of Option A from the white paper "The Agentic File System": agents on
 Amazon Bedrock AgentCore with durable, governed state on Amazon FSx for NetApp ONTAP.
 
 - [Design and demo plan](docs/design.md)
+- [Business case: files or MCP for 300 agents](docs/business-case.html) ([PDF](docs/business-case.pdf)), with every measurement in tables; built by `scripts/build_business_case.py`
 - [Customer lab guide](docs/demo-guide.html), built by `scripts/build_architecture.py` and then `scripts/build_guide.py`
 - Architecture as deployed: [PDF](docs/architecture.pdf), [web page](docs/architecture.html), [image for slides](docs/architecture.svg)
 - [Security review](docs/security-review.md)
@@ -11,7 +12,7 @@ Amazon Bedrock AgentCore with durable, governed state on Amazon FSx for NetApp O
 
 Status: scenes 0 to 6 passed in AWS on 24 December 2026 (us-east-1, smallest system).
 The finance and marketing agents use LangChain with Amazon Nova Pro. Files against MCP is measured, see
-[the results](docs/benchmark/README.md). Not done: scene 7 in the lab guide, the guide's new steps on a live lab, a first
+[the results](docs/benchmark/README.md). Not done: the guide's new steps and `destroy` with its built-in purge on a live lab, a first
 installation of the current version from scratch, and a run with Claude, which this account can't use yet.
 The lab was removed after these tests; deploy it again to use it.
 
@@ -53,6 +54,12 @@ Results are in [docs/benchmark](docs/benchmark/README.md).
 ### Remove
 
     scripts/deploy.sh destroy      # deletes everything, including data
+
+ONTAP keeps deleted volumes for 12 hours and refuses to delete the golden volume while a deleted clone is among them.
+`destroy` therefore purges them first, which also means they can't be brought back. If the purge fails and
+`agentic-fs-storage` ends in `DELETE_FAILED`, the file system keeps costing about $0.30 an hour: run `destroy` again
+12 hours after the clones were deleted. The purge calls worked on AWS by hand; `destroy` with the purge built in
+has only been tested with stand-ins.
 
 AWS keeps a final backup of each deleted volume; `destroy` lists the backups so you can delete them.
 The bucket with the audit trail also stays. A new deployment starts with new example data: conversations, memories,
