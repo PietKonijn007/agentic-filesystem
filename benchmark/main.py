@@ -11,6 +11,7 @@ import random
 import socket
 import statistics
 import subprocess
+import threading
 import time
 import traceback
 import urllib.parse
@@ -27,10 +28,8 @@ mount_seconds = 0.0
 throttled = []  # MCP requests that AWS refused with 429 and that were sent again
 
 
-def mount_and_drop_root():
-    global mount_seconds
-    if os.geteuid() != 0:  # local test
-        return
+def mount():
+    """Returns the seconds that it took. Needs root."""
     socket.sethostname(f"bench-{uuid.uuid4().hex}")  # parallel NFS clients need different names
     os.makedirs(DATA, exist_ok=True)
     start = time.monotonic()
@@ -38,14 +37,52 @@ def mount_and_drop_root():
         r = subprocess.run(["mount", "-t", "nfs", "-o", "nfsvers=4.1,proto=tcp,hard,nosuid,nodev",
                             f"{os.environ['NFS_SERVER']}:/contract_docs", DATA], capture_output=True, text=True, timeout=60)
         if r.returncode == 0:
-            break
+            return round(time.monotonic() - start, 3)
         time.sleep(1 + attempt)
-    else:
-        raise SystemExit(f"mount failed: {r.stderr.strip()}")
-    mount_seconds = round(time.monotonic() - start, 3)
+    raise RuntimeError(f"mount failed: {r.stderr.strip()}")
+
+
+mount_lock = threading.Lock()
+mounter = None  # pipes to the root process that mounts on the first request
+
+
+def prepare_mount_and_drop_root():
+    """AgentCore starts new sessions from a copy of a started container. A mount made at startup is copied too, and then
+    hundreds of agents share one NFS connection and identity. So a small root process waits, and mounts on the first
+    request, when the session is on its own. Everything else runs as uid 1000."""
+    global mounter
+    if os.geteuid() != 0:  # local test, or a server that has the files already
+        return
+    ask_read, ask_write = os.pipe()
+    tell_read, tell_write = os.pipe()
+    if os.fork() == 0:
+        try:
+            os.close(ask_write)
+            if os.read(ask_read, 1):
+                try:
+                    answer = {"seconds": mount()}
+                except Exception as e:  # noqa: BLE001 - reported to the caller
+                    answer = {"error": str(e)[:300]}
+                os.write(tell_write, json.dumps(answer).encode())
+        finally:
+            os._exit(0)
+    os.close(ask_read)
+    os.close(tell_write)
+    mounter = (ask_write, tell_read)
     os.setgroups([])
     os.setgid(1000)
     os.setuid(1000)
+
+
+def ensure_mounted():
+    global mounter, mount_seconds
+    with mount_lock:
+        if mounter:
+            os.write(mounter[0], b"1")
+            answer = json.loads(os.read(mounter[1], 4096) or b'{"error": "the mount process ended"}')
+            if "error" in answer:
+                raise RuntimeError(answer["error"])
+            mounter, mount_seconds = None, answer["seconds"]
 
 
 # ---------------------------------------------------------------- MCP server
@@ -62,6 +99,7 @@ def serve_mcp():
         """Run file work in a thread, so that one server handles many agents at the same time."""
         @functools.wraps(f)
         async def wrapper(**kwargs):
+            await anyio.to_thread.run_sync(ensure_mounted)
             return await anyio.to_thread.run_sync(lambda: f(**kwargs))
         wrapper.__signature__ = inspect.signature(f)
         return wrapper
@@ -101,6 +139,8 @@ def serve_separately(server):
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)  # the kernel spreads connections over the processes
+    # Send replies at once. asyncio does not do that for a socket made here, and each reply then waits for an acknowledgement.
+    sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     sock.bind(("0.0.0.0", port))
     config = uvicorn.Config(checked, log_level="warning", ssl_certfile=f"{folder}/cert.pem", ssl_keyfile=f"{folder}/key.pem",
                             timeout_keep_alive=120)
@@ -308,12 +348,13 @@ async def tool_latency(p):
 
 
 async def handle(p):
+    await anyio.to_thread.run_sync(ensure_mounted)
     action = p["action"]
     if action == "prepare":  # start the session and load the libraries before the clock runs
         import langchain.agents, langchain_aws, langchain_mcp_adapters.client  # noqa: E401,F401
         model_id = p.get("model") or os.environ["MODEL_ID"]
         chat[model_id] = chat.get(model_id) or model(model_id)
-        return {"mount_seconds": mount_seconds, "ready": os.path.isdir(DATA)}
+        return {"mount_seconds": mount_seconds, "ready": os.path.ismount(DATA), "client": socket.gethostname()}
     if action == "seed":
         import corpus
         return await anyio.to_thread.run_sync(lambda: corpus.seed(DATA))
@@ -346,5 +387,5 @@ def serve_agent():
 
 
 if __name__ == "__main__":
-    mount_and_drop_root()
+    prepare_mount_and_drop_root()
     serve_mcp() if os.environ.get("MODE") == "mcp" else serve_agent()

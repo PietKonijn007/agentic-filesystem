@@ -107,8 +107,15 @@ class Agents:
         failed = [r["error"] for r in ready if "error" in r]
         if failed:
             raise SystemExit(f"{len(failed)} agents did not start: {failed[0]}")
-        warm = list(self.pool.map(lambda i: self.call(i % self.count, action="tool_latency", arm="mcp_tuned", portfolio="p55",
-                                                      server_session=self.servers[i]), range(MCP_SERVERS)))
+
+        def warm_server(i):
+            for _ in range(4):  # AWS can answer "session operation in progress, please retry"
+                r = self.call(i % self.count, action="tool_latency", arm="mcp_tuned", portfolio="p55", server_session=self.servers[i])
+                if "result" in r:
+                    return r
+                time.sleep(3)
+            return r
+        warm = list(self.pool.map(warm_server, range(MCP_SERVERS)))
         failed = [r["error"] for r in warm if "error" in r]
         if failed:
             raise SystemExit(f"{len(failed)} MCP servers did not start: {failed[0]}")
@@ -116,6 +123,9 @@ class Agents:
         q = corpus.question("lookup", 55, 0)
         first = list(self.pool.map(lambda i: self.call(i, action="ask", arm="files_same_tools", portfolio="p55", text=q["text"]),
                                    range(self.count)))
+        clients = {r["result"]["client"] for r in ready}
+        if len(clients) < self.count or not all(r["result"]["ready"] for r in ready):
+            raise SystemExit(f"{self.count} agents have only {len(clients)} storage connections of their own")
         return {"mount_seconds": [r["result"]["mount_seconds"] for r in ready],
                 "warm_up_failures": sum("error" in r for r in first)}
 

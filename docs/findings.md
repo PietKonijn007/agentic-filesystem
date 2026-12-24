@@ -26,6 +26,12 @@ Checked 24 December 2026 against AWS documentation.
 
 - ONTAP export rules: with `rorule none`, a client whose security type is not listed reads as the anonymous user set by `-anon`; `rwrule never` blocks all writes. NetApp CLI reference, `vserver export-policy rule create`.
 
+## Mount on the first request, not at startup
+
+AgentCore starts sessions from a copy of a started container. An NFS mount made at startup is copied with it, so many
+sessions share one connection and identity. Mount on the first request, and give each session its own host name first.
+The finance and marketing agents do this. See [the benchmark](benchmark/README.md).
+
 ## Test results, 24 December 2026
 
 Single runs on the smallest system with small sample data.

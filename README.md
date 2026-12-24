@@ -10,8 +10,10 @@ Amazon Bedrock AgentCore with durable, governed state on Amazon FSx for NetApp O
 - [Verified facts and white paper corrections](docs/findings.md)
 
 Status: scenes 0 to 6 passed in AWS on 24 December 2026 (us-east-1, smallest system).
-The finance and marketing agents use LangChain with Amazon Nova Pro. Not done: scene 7
-(files vs MCP), and a run with Claude, which this account can't use yet.
+The finance and marketing agents use LangChain with Amazon Nova Pro. Files against MCP is measured, see
+[the results](docs/benchmark/README.md). Not done: scene 7 in the lab guide, the guide's new steps on a live lab, a first
+installation of the current version from scratch, and a run with Claude, which this account can't use yet.
+The lab was removed after these tests; deploy it again to use it.
 
 ## Deploy
 
@@ -46,7 +48,7 @@ The account needs access to Amazon Nova Pro in Bedrock, and to Kimi K2.5 for the
     scripts/benchmark.py details .build/results/run.json --folder .build/results
     scripts/deploy.sh benchmark-delete
 
-Results so far are in `docs/benchmark/`.
+Results are in [docs/benchmark](docs/benchmark/README.md).
 
 ### Remove
 
