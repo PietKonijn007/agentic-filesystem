@@ -35,7 +35,7 @@ figure{margin:0}figure svg{display:block;width:100%;height:auto}figcaption{font-
 form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px 28px;margin:18px auto}
 label{font-size:15px;display:grid;gap:4px;align-content:end}input{font:16px Inter,sans-serif;min-height:44px;padding:8px 12px;border:1px solid var(--soft);border-radius:6px;background:var(--bg);color:var(--ink);width:100%}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}#say{font-size:18px}
-#money tr:last-child td,.total tr.sum td{font-weight:600;border-top:2px solid var(--ink)}
+.total tr.sum td{font-weight:600;border-top:2px solid var(--ink)}
 .warn{border:2px solid light-dark(#b3261e,#ff9d94);border-radius:8px;padding:14px 18px;margin:20px auto}.warn p{margin:0;max-width:none}
 details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:44px;cursor:pointer;font-weight:600}
 @media(max-width:800px){.top{grid-template-columns:minmax(0,1fr)}}
@@ -111,11 +111,15 @@ details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:44
 <label>Share of calculations, %<input id="c-calculation" type="number" min="0" max="100" value="20"></label>
 <label>Minutes to find and correct a wrong answer<input id="c-minutes" type="number" min="0" step="any" value="10"></label>
 <label>Cost of an hour of work, $<input id="c-hour" type="number" min="0" step="any" value="50"></label></form>
-<div class="scroll"><table id="money"><thead><tr><th>Per year</th><th class="n">Direct files</th><th class="n">MCP tuned</th><th class="n">MCP basic</th></tr></thead><tbody id="rows"></tbody></table></div>
+<h3>When people correct every wrong answer</h3>
+<div class="scroll"><table class="total"><thead><tr><th>Per year</th><th class="n">Direct files</th><th class="n">MCP tuned</th><th class="n">MCP basic</th></tr></thead><tbody id="rows"></tbody></table></div>
 <p id="say" aria-live="polite"></p>
+<h3>When nobody corrects them</h3>
+<div class="scroll"><table class="total"><thead><tr><th>Per year</th><th class="n">Direct files</th><th class="n">MCP tuned</th><th class="n">MCP basic</th></tr></thead><tbody id="rows-raw"></tbody></table></div>
+<p id="say-raw" aria-live="polite"></p>
 <p>What the numbers include:</p><ul>
 <li>220 working days a year. The questions that are neither lists nor calculations are lookups.</li>
-<li>Someone notices and corrects every wrong answer. One that nobody notices can cost far more, for example a missed cancellation date.</li>
+<li>In the first table, someone notices and corrects every wrong answer. In the second, the mistakes stay in the work and have no price. One of them can cost far more than a correction, for example a missed cancellation date.</li>
 <li>Model: $0.60 per million input tokens and $3.00 per million output tokens.</li>
 <li>Storage: FSx for ONTAP Multi-AZ with 1,024 GiB of SSD and 128 MBps, about $410 a month. All tested paths read from it, so all carry the cost. The test itself ran on the Single-AZ version.</li>
 <li>MCP server: two c7g.2xlarge servers and a load balancer, as tested. It can probably be smaller.</li>
@@ -221,12 +225,17 @@ const v=Object.fromEntries(ids.map(i=>[i,Math.max(0,+$('c-'+i).value||0)]));
 const list=Math.min(100,v.list)/100,calc=Math.min(1-list,v.calculation/100),mix={lookup:1-list-calc,portfolio:list,analysis:calc},n=v.users*v.day*220;
 const sum=(m,k)=>n*Object.entries(mix).reduce((t,[q,s])=>t+s*m[q][k],0);
 const r=arms.map((m,i)=>{const wrong=sum(m,'wrong'),fix=wrong*v.minutes/60*v.hour,wait=sum(m,'wait')/3600*v.hour,tokens=(sum(m,'in')*.6+sum(m,'out')*3)/1e6,mcp=i?server:0;
-return{wrong,fix,wait,tokens,mcp,total:fix+wait+tokens+mcp+storage}});
-$('rows').innerHTML=[['Questions',()=>count(n)],['Wrong answers',x=>count(x.wrong)],['Correcting wrong answers',x=>money(x.fix)],['Waiting for answers',x=>money(x.wait)],['Model tokens',x=>money(x.tokens)],['Storage',()=>money(storage)],['MCP server',x=>money(x.mcp)],['Total',x=>money(x.total)]]
-.map(([t,f])=>`<tr><td class="name">${t}</td>${r.map(x=>`<td class="n">${f(x)}</td>`).join('')}</tr>`).join('');
+const run=wait+tokens+mcp+storage;return{wrong,fix,wait,tokens,mcp,run,total:run+fix}});
+const table=(id,rows)=>$(id).innerHTML=rows.map(([t,f,c])=>`<tr class="${c||''}"><td class="name">${t}</td>${r.map(x=>`<td class="n">${f(x)}</td>`).join('')}</tr>`).join('');
+const running=[['Waiting for answers',x=>money(x.wait)],['Model tokens',x=>money(x.tokens)],['Storage',()=>money(storage)],['MCP server',x=>money(x.mcp)]],users=Math.max(1,v.users);
+table('rows',[['Questions',()=>count(n)],['Wrong answers',x=>count(x.wrong)],['Correcting wrong answers',x=>money(x.fix)],...running,['Total',x=>money(x.total),'sum'],
+['Wrong answers per user',x=>count(x.wrong/users)],['Hours of correcting per user',x=>count(x.wrong*v.minutes/60/users)],['Total per user',x=>money(x.total/users)]]);
+table('rows-raw',[...running,['Total',x=>money(x.run),'sum'],['Total per user',x=>money(x.run/users)],['Wrong answers left in the work',x=>count(x.wrong)]]);
 const [a,b]=r,fewer=b.wrong-a.wrong,extra=storage+a.tokens-b.tokens+a.wait-b.wait,s=extra/(fewer*v.hour)*3600;
 $('say').textContent=(b.total>=a.total?`With these numbers, direct files cost ${money(b.total-a.total)} a year less than the tuned MCP server. `:`With these numbers, direct files cost ${money(a.total-b.total)} a year more than the tuned MCP server. `)
-+(fewer>0&&v.hour>0&&extra>0?`Even if direct files had to carry the whole storage bill and the MCP server were free, they would pay for themselves once correcting a wrong answer takes more than ${s<90?Math.ceil(s)+' seconds':(s/60).toFixed(1)+' minutes'}.`:'')};
++(fewer>0&&v.hour>0&&extra>0?`Even if direct files had to carry the whole storage bill and the MCP server were free, they would pay for themselves once correcting a wrong answer takes more than ${s<90?Math.ceil(s)+' seconds':(s/60).toFixed(1)+' minutes'}.`:'')
+const gap=b.run-a.run;
+$('say-raw').textContent=`Without corrections, direct files cost ${money(Math.abs(gap))} a year ${gap>=0?'less':'more'} than the tuned MCP server${fewer>0?` and leave ${Math.round(100*fewer/b.wrong)}% fewer wrong answers in the work`:''}. The size of the MCP server can change this difference.`};
 $('calc').addEventListener('input',draw);
 const ids2=['agents','rate','hours','days','tb','mb','own','memory','minutes','hour'],speeds=[128,256,512,1024,2048,4096],share={lookup:.5,portfolio:.3,analysis:.2};
 const per=(m,k)=>Object.entries(share).reduce((t,[q,s])=>t+s*m[q][k],0);
