@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Agents on files business case</title>
-<meta name="claude:search" content="A business case for giving a few hundred AI agents direct access to company files on FSx for NetApp ONTAP, compared with a separate MCP server. It has measured accuracy, response times from p50 to p99, costs with a calculator readers can change, risks, and every measurement in tables. White page with green bands and charts. Also known as a benchmark report or decision paper.">
+<meta name="claude:search" content="A business case for giving a few hundred AI agents direct access to company files on FSx for NetApp ONTAP, compared with a separate MCP server. It has measured accuracy, response times from p50 to p99, costs with calculators readers can change, a comparison with Amazon EFS for 3,000 agents, risks, and every measurement in tables. White page with green bands and charts. Also known as a benchmark report or decision paper.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e6f2eb);--mist:light-dark(#eafaf2,#0e2118);--line:light-dark(#c5dfd2,#28483a);--soft:light-dark(#47524c,#a9bfb3);--link:light-dark(#00693d,#4fd79b);--files:light-dark(#00a862,#1fae72);--tuned:light-dark(#2a6fdb,#4f8df0);--basic:light-dark(#d9641e,#d96a2b);--grey:light-dark(#7c8a83,#7f9288)}
@@ -35,7 +35,7 @@ figure{margin:0}figure svg{display:block;width:100%;height:auto}figcaption{font-
 form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px 28px;margin:18px auto}
 label{font-size:15px;display:grid;gap:4px;align-content:end}input{font:16px Inter,sans-serif;min-height:44px;padding:8px 12px;border:1px solid var(--soft);border-radius:6px;background:var(--bg);color:var(--ink);width:100%}
 :focus-visible{outline:3px solid var(--ink);outline-offset:2px}#say{font-size:18px}
-#money tr:last-child td{font-weight:600;border-top:2px solid var(--ink)}
+#money tr:last-child td,.total tr.sum td{font-weight:600;border-top:2px solid var(--ink)}
 .warn{border:2px solid light-dark(#b3261e,#ff9d94);border-radius:8px;padding:14px 18px;margin:20px auto}.warn p{margin:0;max-width:none}
 details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:44px;cursor:pointer;font-weight:600}
 @media(max-width:800px){.top{grid-template-columns:minmax(0,1fr)}}
@@ -51,7 +51,7 @@ details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:44
 </div><div class="card"><h2>Calculations answered correctly, 300 agents</h2><!--BARS-->
 <small>192 questions per path. The thin line is the 95% range for each result.</small></div></div></header>
 
-<nav class="scroll" aria-label="Sections"><a href="#decision">Decision</a><a href="#case">The case</a><a href="#results">Results</a><a href="#costs">Costs</a><a href="#storage">Why FSx for ONTAP</a><a href="#risks">Before production</a><a href="#tables">All measurements</a><a href="#method">Method</a></nav>
+<nav class="scroll" aria-label="Sections"><a href="#decision">Decision</a><a href="#case">The case</a><a href="#results">Results</a><a href="#costs">Costs</a><a href="#storage">Why FSx for ONTAP</a><a href="#scale">3,000 agents and EFS</a><a href="#risks">Before production</a><a href="#tables">All measurements</a><a href="#method">Method</a></nav>
 
 <section class="band" id="decision"><div>
 <h2>Put the agents' data on FSx for ONTAP and let them work on the files</h2>
@@ -125,7 +125,7 @@ details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:44
 
 <section class="band" id="storage"><div>
 <h2>Why FSx for ONTAP and not just any file system</h2>
-<p>The accuracy gain comes from working on files with commands, so another shared file system may give it too. We did not compare file systems. These are the reasons to choose FSx for ONTAP for agents in production, with what we saw in our lab.</p>
+<p>The accuracy gain comes from working on files with commands, so another shared file system may give it too. We did not measure other file systems; the next section compares costs and features with Amazon EFS. These are the reasons to choose FSx for ONTAP for agents in production, with what we saw in our lab.</p>
 <div class="scroll"><table class="prose"><thead><tr><th>Need</th><th>What FSx for ONTAP does</th><th>What we saw</th></tr></thead><tbody>
 <tr><td>Agents see only their data</td><td>Links each agent's network to a fixed user and applies the file permissions</td><td>The marketing agent could not read payroll, even when it claimed to be finance</td></tr>
 <tr><td>Undo an agent's mistake</td><td>Snapshots of a volume, restored in place</td><td>Deleted files were back in 1.2 s on a small volume. A false memory was removed from one agent without touching the other</td></tr>
@@ -135,12 +135,48 @@ details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:44
 <tr><td>Carry the load</td><td>Capacity and throughput are set separately</td><td>At most <!--CPU-->% processor, <!--NETWORK-->% network and <!--DISK-->% disk throughput, as one-minute averages on the smallest system. Bursts within a minute can be higher</td></tr></tbody></table></div>
 </div></section>
 
-<section class="band mist" id="risks"><div>
+<section class="band mist" id="scale"><div>
+<h2>With 3,000 agents, heavy reading decides between FSx and EFS</h2>
+<p>This is a calculation for a normal month, not a measurement. MCP is a way to reach data, not a place to keep it, so an MCP server also needs FSx for ONTAP or Amazon EFS behind it. Change the numbers to fit your case.</p>
+<form id="calc2" onsubmit="return false">
+<label>Agents<input id="s-agents" type="number" min="1" value="3000"></label>
+<label>Questions per agent per hour<input id="s-rate" type="number" min="0" step="any" value="20"></label>
+<label>Hours a day<input id="s-hours" type="number" min="0.5" max="24" step="any" value="8"></label>
+<label>Working days a month<input id="s-days" type="number" min="1" max="31" value="22"></label>
+<label>Documents, TB<input id="s-tb" type="number" min="0" step="any" value="10"></label>
+<label>MB read per question<input id="s-mb" type="number" min="0" step="any" value="10"></label></form>
+<div class="scroll"><table class="total"><thead><tr><th>Per month</th><th class="n">Files on FSx</th><th class="n">Files on EFS</th><th class="n">MCP tuned on FSx</th><th class="n">MCP tuned on EFS</th></tr></thead><tbody id="rows2"></tbody></table></div>
+<p>* We did not measure EFS. These numbers assume the same answers as on FSx for ONTAP, because the gain comes from running commands on files.</p>
+<p id="say2" aria-live="polite"></p>
+<h3>Storage alone: how much is read matters more than how much is stored</h3>
+<p>The same number of questions as above. Light is 0.2 MB per question, about what our test read. Heavy is 10 MB, an assumption for larger documents.</p>
+<div class="scroll"><table><thead><tr><th>Documents</th><th>Reading</th><th class="n">FSx for ONTAP</th><th class="n">EFS</th></tr></thead><tbody id="rows3"></tbody></table></div>
+<p>EFS charges for each GB stored, read and written. FSx for ONTAP charges for the capacity and speed you set, with a minimum of 1,024 GiB and 128 MBps. So EFS is cheaper for small data with light reading, and FSx for ONTAP for heavy reading.</p>
+<h3>What each storage service can do</h3>
+<div class="scroll"><table class="prose"><thead><tr><th>Need</th><th>Amazon EFS</th><th>FSx for ONTAP</th></tr></thead><tbody>
+<tr><td>Fixed identity per agent</td><td>Yes, with <a href="https://docs.aws.amazon.com/efs/latest/ug/efs-access-points.html">access points</a> and IAM</td><td>Yes, by network in our lab</td></tr>
+<tr><td>Mounting in AgentCore</td><td><a href="https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-filesystem-configurations.html">Built in</a></td><td>The container mounts it; AWS does not name it</td></tr>
+<tr><td>Encrypted traffic</td><td><a href="https://docs.aws.amazon.com/efs/latest/ug/encryption-in-transit.html">Built in, with TLS</a></td><td>Kerberos or IPsec; not set up in our lab</td></tr>
+<tr><td>Undo a bad run</td><td>AWS Backup <a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/restoring-efs.html">restores into a separate folder</a></td><td>Snapshot, restored in place</td></tr>
+<tr><td>Writable clones</td><td>None found in the AWS documentation</td><td>FlexClone</td></tr>
+<tr><td>Ransomware detection in the storage</td><td>None found in the AWS documentation</td><td><a href="https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/ARP.html">Included at no extra charge</a></td></tr>
+<tr><td>Windows clients</td><td><a href="https://docs.aws.amazon.com/efs/latest/ug/limits.html">Not supported</a></td><td>Yes, over SMB</td></tr></tbody></table></div>
+<p>What the calculation includes:</p><ul>
+<li>Tokens and error rates from our test, for a mix of 50% lookups, 30% lists and 20% calculations.</li>
+<li>FSx for ONTAP Multi-AZ, all on SSD, with speed for three times the average reading. EFS Standard with Elastic Throughput. We assume 0.1 MB written per question.</li>
+<li>One MCP server for every 150 questions in progress at three times the average load, in pairs, plus a load balancer.</li>
+<li>Not included: AgentCore, about the same for every path, and backups. Moving rarely used files to cheaper storage lowers the cost of both services.</li>
+<li>One FSx file system holds <a href="https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/limits.html">500 to 1,000 volumes</a>. With 3,000 agents, give each agent role a home and each user a folder in it, not one clone per agent.</li></ul>
+</div></section>
+
+<section class="band" id="risks"><div>
 <h2>What to settle before production</h2>
 <div class="warn"><p><strong>The command tool needs strict limits.</strong> It gives the agent a shell, and the agent can be misled by text in a document. Give it a read-only mount, no internet, no stored credentials and a time limit. In our lab, only the benchmark agent had this tool; the finance and marketing agents did not.</p></div>
 <div class="scroll"><table class="prose"><thead><tr><th>Open point</th><th>Why it matters</th><th>How to settle it</th></tr></thead><tbody>
 <tr><td>MCP with a calculation tool</td><td>It could close most of the accuracy gap</td><td>Add the tool to the tuned server and repeat the test. Do this first: it decides how strong the claim is</td></tr>
 <tr><td>Your model and your documents</td><td>We used one model and made-up contracts with standard wording</td><td>Repeat with about 100 real questions that have known answers</td></tr>
+<tr><td>Amazon EFS</td><td>Our EFS numbers are prices and documentation, not measurements</td><td>Add EFS as a path and repeat the 300-agent run</td></tr>
+<tr><td>3,000 agents</td><td>On average, fewer questions would run at once than in our test, but we did not test 3,000 connections or larger files</td><td>Run a load test with your own documents</td></tr>
 <tr><td>Multi-AZ</td><td>Production needs it; we measured Single-AZ</td><td>Repeat the 300-agent run on Multi-AZ, and test a failover</td></tr>
 <tr><td>Support by AWS</td><td>AWS documents mounting NFS inside AgentCore, but names EFS and S3 Files only. FSx for ONTAP worked in our test</td><td>Ask AWS for written confirmation</td></tr>
 <tr><td>Mounting at the right moment</td><td>In earlier runs, agents mounted at startup and shared copied connections. File access stalled twice for about ten minutes. It did not return after the change; the cause is likely, not proven</td><td>Mount on the first request, and give each session its own name. Watch for stalls in a run of several days</td></tr>
@@ -149,13 +185,13 @@ details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:44
 <ol><li>Test the MCP server with a calculation tool.</li><li>Run a pilot with 20 to 30 contract managers on real, non-sensitive contracts. Count wrong answers and the time to correct them.</li><li>Put the measured numbers in the calculator above, then decide on the rollout to 300.</li></ol>
 </div></section>
 
-<section class="band" id="tables"><div>
+<section class="band mist" id="tables"><div>
 <h2>All measurements</h2>
 <p>The run of 24 December 2026: 5,280 answers and 13,200 searches. Open a table to see every path and question type. “MCP tuned” and “MCP basic” without a distance had no added delay.</p>
 <!--TABLES-->
 </div></section>
 
-<section class="band mist" id="method"><div>
+<section class="band" id="method"><div>
 <h2>How we measured</h2><ul>
 <li>300 agents ran in separate AgentCore sessions in us-east-1. All asked at the same moment, in two rounds per path, with the order of the paths reversed in the second round. That gives 600 questions per path, and 60 per path with 30 agents.</li>
 <li>A program compared the last line of each answer with the known result. A list counts as correct only when every supplier and the total are right.</li>
@@ -183,8 +219,24 @@ const [a,b]=r,fewer=b.wrong-a.wrong,extra=storage+a.tokens-b.tokens+a.wait-b.wai
 $('say').textContent=(b.total>=a.total?`With these numbers, direct files cost ${money(b.total-a.total)} a year less than the tuned MCP server. `:`With these numbers, direct files cost ${money(a.total-b.total)} a year more than the tuned MCP server. `)
 +(fewer>0&&v.hour>0&&extra>0?`Even if direct files had to carry the whole storage bill and the MCP server were free, they would pay for themselves once correcting a wrong answer takes more than ${s<90?Math.ceil(s)+' seconds':(s/60).toFixed(1)+' minutes'}.`:'')};
 $('calc').addEventListener('input',draw);
-const h=window.claude?.hot;h?.snapshot?.(()=>Object.fromEntries(ids.map(i=>[i,$('c-'+i).value])));
-const start=d=>{ids.forEach(i=>{if(d&&d[i]!=null)$('c-'+i).value=d[i]});draw()};
-draw();if(h?.ready)h.ready(start);else if(h?.data)start(h.data);
+const ids2=['agents','rate','hours','days','tb','mb'],speeds=[128,256,512,1024,2048,4096],share={lookup:.5,portfolio:.3,analysis:.2};
+const per=(m,k)=>Object.entries(share).reduce((t,[q,s])=>t+s*m[q][k],0);
+const fsx=(tb,mbps)=>{const speed=speeds.find(x=>x>=3*mbps);return speed?Math.max(1024,tb*1024)*.25+speed*1.2:NaN};
+const efs=(tb,n,mb)=>tb*1024*.3+n*mb/1000*.03+n*.1/1000*.06;
+const cash=v=>isNaN(v)?'over 4,096 MBps':money(v);
+const draw2=()=>{
+const v=Object.fromEntries(ids2.map(i=>[i,Math.max(0,+$('s-'+i).value||0)])),n=v.agents*v.rate*v.hours*v.days,each=v.agents*v.rate/3600;
+const servers=Math.max(2,2*Math.ceil(3*each*per(arms[1],'wait')/300)),mcp=730*(servers*.29+.0225),F=fsx(v.tb,each*v.mb),E=efs(v.tb,n,v.mb);
+const r=[[0,F,0],[0,E,0],[1,F,mcp],[1,E,mcp]].map(([a,disk,m],i)=>{const tokens=n*(per(arms[a],'in')*.6+per(arms[a],'out')*3)/1e6;return{tokens,disk,m,total:tokens+disk+m,wrong:n*per(arms[a],'wrong'),star:i%2?'*':''}});
+$('rows2').innerHTML=[['Questions',()=>count(n)],['AI model',x=>money(x.tokens)],['Storage and traffic',x=>cash(x.disk)],[`MCP servers (${servers})`,x=>money(x.m)],['Total',x=>cash(x.total),'sum'],['Wrong answers',x=>count(x.wrong)+x.star]]
+.map(([t,f,c])=>`<tr class="${c||''}"><td class="name">${t}</td>${r.map(x=>`<td class="n">${f(x)}</td>`).join('')}</tr>`).join('');
+const fewer=r[2].wrong-r[0].wrong,more=r[0].total-r[2].total;
+$('say2').textContent=isNaN(F)?'This reading speed needs more than one first-generation FSx for ONTAP file system can give.':fewer>0&&more>0?`On FSx, direct files cost ${money(more)} a month more than the tuned MCP server and avoid ${count(fewer)} wrong answers. That is ${(100*more/fewer).toFixed(1)} cents for each avoided mistake.`:fewer>0?`On FSx, direct files cost ${money(-more)} a month less than the tuned MCP server and avoid ${count(fewer)} wrong answers.`:'';
+$('rows3').innerHTML=[['100 GB',.1],['1 TB',1],['10 TB',10]].flatMap(([t,tb])=>[['Light',.2],['Heavy',10]].map(([w,mb])=>{const a=fsx(tb,each*mb),b=efs(tb,n,mb),best=(x,y)=>x<y?`<strong>${cash(x)}</strong>`:cash(x);
+return`<tr><td class="name">${t}</td><td>${w}</td><td class="n">${best(a,b)}</td><td class="n">${best(b,a)}</td></tr>`})).join('')};
+$('calc2').addEventListener('input',draw2);
+const h=window.claude?.hot;h?.snapshot?.(()=>Object.fromEntries([...ids.map(i=>[i,$('c-'+i).value]),...ids2.map(i=>['s-'+i,$('s-'+i).value])]));
+const start=d=>{ids.forEach(i=>{if(d&&d[i]!=null)$('c-'+i).value=d[i]});ids2.forEach(i=>{if(d&&d['s-'+i]!=null)$('s-'+i).value=d['s-'+i]});draw();draw2()};
+draw();draw2();if(h?.ready)h.ready(start);else if(h?.data)start(h.data);
 }</script>
 </body></html>
