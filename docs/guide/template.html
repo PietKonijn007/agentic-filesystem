@@ -113,7 +113,7 @@ table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-bl
 <div><h3>Mistakes can be undone</h3><p>Snapshots record the volume at a point in time. After a bad run you revert the volume, with no restore from a backup copy.</p></div>
 <div><h3>New agents start ready</h3><p>FlexClone makes a writable copy of a prepared volume that shares its unchanged blocks, so you don't duplicate skills and reference data per agent.</p></div>
 <div><h3>Data without a tool server</h3><p>Agents read documents where they already sit, with no MCP server or API per source. ONTAP gives each agent an identity and applies UNIX or Windows file permissions to it.</p></div>
-<div><h3>Damage is noticed at the data</h3><p>Autonomous Ransomware Protection watches for abnormal file activity and takes protective snapshots, at no extra charge on FSx for ONTAP.</p></div>
+<div><h3>Suspicious changes can raise an alert</h3><p>Autonomous Ransomware Protection watches for suspicious file changes, at no extra charge on FSx for ONTAP. An alert can come after files have changed, so recovery relies on your own snapshots.</p></div>
 <div><h3>Teams stay separate</h3><p>Storage virtual machines separate tenants inside one file system, each with its own volumes and access rules.</p></div>
 </div>
 <h3 style="margin-top:44px">When each AWS option fits</h3>
@@ -301,7 +301,7 @@ scripts/demo.py agent read</code></pre>
 <p>The first read shows no files. The second shows them all again. The restore also prints <code>seconds</code>. Ours took 1.2 seconds for a few small files; write down your own number.</p>
 <h4>What it proves</h4><p>Recovery is a storage operation, independent of the agent and its container. The agent can't cancel it, because only the operations functions hold the storage administrator password.</p>
 <div class="warn"><p><strong>A restore reverts the whole volume.</strong> It affects every workspace in it and removes snapshots newer than the one you restore. In production, give each agent or team its own volume, as you will do for the finance and marketing agents.</p></div>
-<details><summary>Check yourself: who should take the snapshot?</summary><p>Something other than the agent. Use a schedule, the pipeline that starts the run, or Autonomous Ransomware Protection. This lab takes it by hand so that the result is predictable.</p></details></div></article>
+<details><summary>Check yourself: who should take the snapshot?</summary><p>Something other than the agent. Use a schedule, or the pipeline that starts the run. Don't wait for an alert: the snapshot must exist before the damage. This lab takes it by hand so that the result is predictable.</p></details></div></article>
 
 <article class="step" id="scene-4"><header><span class="tag">Scene 4</span><h3>Can a new agent start fully equipped?</h3><p>A golden image, cloned into a private home. Needs setup steps 1 to 6.</p><label><input type="checkbox" id="c-clone"> Done</label></header><div>
 <h4>Why it matters</h4><p>Agents need approved skills before they are useful. They also need a private place for memory and state. Copying skills to every agent takes time and capacity, and an agent that can edit its own skills can change its own rules.</p>
