@@ -201,7 +201,7 @@ def model():
         for kind in KINDS:
             rs = some(300, arm, kind)
             out[arm][kind] = {"wrong": 1 - right(rs) / len(rs), **{k: statistics.mean(float(r[c]) for r in rs)
-                              for k, c in (("in", "input_tokens"), ("out", "output_tokens"), ("wait", "client_seconds"))}}
+                              for k, c in (("in", "input_tokens"), ("out", "output_tokens"), ("wait", "client_seconds"), ("calls", "model_calls"))}}
     return out
 
 

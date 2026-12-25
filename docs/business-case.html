@@ -144,11 +144,18 @@ details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:44
 <label>Hours a day<input id="s-hours" type="number" min="0.5" max="24" step="any" value="8"></label>
 <label>Working days a month<input id="s-days" type="number" min="1" max="31" value="22"></label>
 <label>Documents, TB<input id="s-tb" type="number" min="0" step="any" value="10"></label>
-<label>MB read per question<input id="s-mb" type="number" min="0" step="any" value="10"></label></form>
+<label>MB read per question<input id="s-mb" type="number" min="0" step="any" value="10"></label>
+<label>GB of own files per agent<input id="s-own" type="number" min="0" step="any" value="1"></label>
+<label>Memory tokens per model call<input id="s-memory" type="number" min="0" step="any" value="2000"></label>
+<label>Minutes to correct a wrong answer<input id="s-minutes" type="number" min="0" step="any" value="10"></label>
+<label>Cost of an hour of work, $<input id="s-hour" type="number" min="0" step="any" value="50"></label></form>
 <div class="scroll"><table class="total"><thead><tr><th>Per month</th><th class="n">Files on FSx</th><th class="n">Files on EFS</th><th class="n">MCP tuned on FSx</th><th class="n">MCP tuned on EFS</th></tr></thead><tbody id="rows2"></tbody></table></div>
 <p>* We did not measure EFS. These numbers assume the same answers as on FSx for ONTAP, because the gain comes from running commands on files.</p>
 <p id="say2" aria-live="polite"></p>
-<h3>Storage alone: how much is read matters more than how much is stored</h3>
+<h3>What each agent keeps for itself</h3>
+<p>Every agent has its own context, memory, conversation state and reports. The MCP server in our test serves only the documents, so its agents need a place for these files too. We assume the same storage service in each column.</p>
+<p>Storing these files costs little. Reading them costs more, because the agent puts its memory in the prompt and pays for it again on every model call. Our test agents had no memory, so the size of the memory is an assumption. The number of model calls per question comes from our test.</p>
+<h3>Storage of the documents alone: how much is read matters more than how much is stored</h3>
 <p>The same number of questions as above. Light is 0.2 MB per question, about what our test read. Heavy is 10 MB, an assumption for larger documents.</p>
 <div class="scroll"><table><thead><tr><th>Documents</th><th>Reading</th><th class="n">FSx for ONTAP</th><th class="n">EFS</th></tr></thead><tbody id="rows3"></tbody></table></div>
 <p>EFS charges for each GB stored, read and written. FSx for ONTAP charges for the capacity and speed you set, with a minimum of 1,024 GiB and 128 MBps. So EFS is cheaper for small data with light reading, and FSx for ONTAP for heavy reading.</p>
@@ -165,7 +172,9 @@ details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:44
 <li>Tokens and error rates from our test, for a mix of 50% lookups, 30% lists and 20% calculations.</li>
 <li>FSx for ONTAP Multi-AZ, all on SSD, with speed for three times the average reading. EFS Standard with Elastic Throughput. We assume 0.1 MB written per question.</li>
 <li>One MCP server for every 150 questions in progress at three times the average load, in pairs, plus a load balancer.</li>
-<li>Not included: AgentCore, about the same for every path, and backups. Moving rarely used files to cheaper storage lowers the cost of both services.</li>
+<li>Every wrong answer is noticed and corrected. A mistake that nobody notices can cost less or much more.</li>
+<li>Memory at the normal price for input tokens, without a discount for prompt caching.</li>
+<li>Not included: AgentCore, about the same for every path, backups, and the work of managing each agent's files, such as access, retention and restores. Moving rarely used files to cheaper storage lowers the cost of both services.</li>
 <li>One FSx file system holds <a href="https://docs.aws.amazon.com/fsx/latest/ONTAPGuide/limits.html">500 to 1,000 volumes</a>. With 3,000 agents, give each agent role a home and each user a folder in it, not one clone per agent.</li></ul>
 </div></section>
 
@@ -204,7 +213,7 @@ details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:44
 </div></section>
 
 <script>{
-const $=i=>document.getElementById(i),M={"files": {"lookup": {"wrong": 0.0, "in": 3161.8627450980393, "out": 98.5, "wait": 2.8160392156862746}, "portfolio": {"wrong": 0.0, "in": 6397.833333333333, "out": 418.1470588235294, "wait": 8.652088235294118}, "analysis": {"wrong": 0.06770833333333337, "in": 10870.442708333334, "out": 789.6145833333334, "wait": 12.523453125}}, "mcp_remote_tuned_0ms": {"lookup": {"wrong": 0.0, "in": 2839.8186274509803, "out": 94.05392156862744, "wait": 2.7882156862745098}, "portfolio": {"wrong": 0.014705882352941124, "in": 3740.073529411765, "out": 355.21078431372547, "wait": 6.331078431372549}, "analysis": {"wrong": 0.27604166666666663, "in": 5749.729166666667, "out": 1118.0729166666667, "wait": 14.475796875}}, "mcp_remote_basic_0ms": {"lookup": {"wrong": 0.0, "in": 3562.725490196078, "out": 138.75, "wait": 3.855421568627451}, "portfolio": {"wrong": 0.3970588235294118, "in": 10526.200980392157, "out": 459.0833333333333, "wait": 8.833671568627452}, "analysis": {"wrong": 0.28645833333333337, "in": 31947.927083333332, "out": 1104.9583333333333, "wait": 18.240770833333332}}};
+const $=i=>document.getElementById(i),M={"files": {"lookup": {"wrong": 0.0, "in": 3161.8627450980393, "out": 98.5, "wait": 2.8160392156862746, "calls": 3.0098039215686274}, "portfolio": {"wrong": 0.0, "in": 6397.833333333333, "out": 418.1470588235294, "wait": 8.652088235294118, "calls": 5.617647058823529}, "analysis": {"wrong": 0.06770833333333337, "in": 10870.442708333334, "out": 789.6145833333334, "wait": 12.523453125, "calls": 5.854166666666667}}, "mcp_remote_tuned_0ms": {"lookup": {"wrong": 0.0, "in": 2839.8186274509803, "out": 94.05392156862744, "wait": 2.7882156862745098, "calls": 3.0}, "portfolio": {"wrong": 0.014705882352941124, "in": 3740.073529411765, "out": 355.21078431372547, "wait": 6.331078431372549, "calls": 4.044117647058823}, "analysis": {"wrong": 0.27604166666666663, "in": 5749.729166666667, "out": 1118.0729166666667, "wait": 14.475796875, "calls": 4.005208333333333}}, "mcp_remote_basic_0ms": {"lookup": {"wrong": 0.0, "in": 3562.725490196078, "out": 138.75, "wait": 3.855421568627451, "calls": 3.0}, "portfolio": {"wrong": 0.3970588235294118, "in": 10526.200980392157, "out": 459.0833333333333, "wait": 8.833671568627452, "calls": 4.0245098039215685}, "analysis": {"wrong": 0.28645833333333337, "in": 31947.927083333332, "out": 1104.9583333333333, "wait": 18.240770833333332, "calls": 5.145833333333333}}};
 const arms=Object.values(M),ids=['users','day','list','calculation','minutes','hour'],money=v=>'$'+Math.round(v).toLocaleString('en-US'),count=v=>Math.round(v).toLocaleString('en-US');
 const storage=12*(1024*.25+128*1.2),server=8760*(2*.29+.0225);
 const draw=()=>{
@@ -219,19 +228,19 @@ const [a,b]=r,fewer=b.wrong-a.wrong,extra=storage+a.tokens-b.tokens+a.wait-b.wai
 $('say').textContent=(b.total>=a.total?`With these numbers, direct files cost ${money(b.total-a.total)} a year less than the tuned MCP server. `:`With these numbers, direct files cost ${money(a.total-b.total)} a year more than the tuned MCP server. `)
 +(fewer>0&&v.hour>0&&extra>0?`Even if direct files had to carry the whole storage bill and the MCP server were free, they would pay for themselves once correcting a wrong answer takes more than ${s<90?Math.ceil(s)+' seconds':(s/60).toFixed(1)+' minutes'}.`:'')};
 $('calc').addEventListener('input',draw);
-const ids2=['agents','rate','hours','days','tb','mb'],speeds=[128,256,512,1024,2048,4096],share={lookup:.5,portfolio:.3,analysis:.2};
+const ids2=['agents','rate','hours','days','tb','mb','own','memory','minutes','hour'],speeds=[128,256,512,1024,2048,4096],share={lookup:.5,portfolio:.3,analysis:.2};
 const per=(m,k)=>Object.entries(share).reduce((t,[q,s])=>t+s*m[q][k],0);
 const fsx=(tb,mbps)=>{const speed=speeds.find(x=>x>=3*mbps);return speed?Math.max(1024,tb*1024)*.25+speed*1.2:NaN};
 const efs=(tb,n,mb)=>tb*1024*.3+n*mb/1000*.03+n*.1/1000*.06;
 const cash=v=>isNaN(v)?'over 4,096 MBps':money(v);
 const draw2=()=>{
 const v=Object.fromEntries(ids2.map(i=>[i,Math.max(0,+$('s-'+i).value||0)])),n=v.agents*v.rate*v.hours*v.days,each=v.agents*v.rate/3600;
-const servers=Math.max(2,2*Math.ceil(3*each*per(arms[1],'wait')/300)),mcp=730*(servers*.29+.0225),F=fsx(v.tb,each*v.mb),E=efs(v.tb,n,v.mb);
-const r=[[0,F,0],[0,E,0],[1,F,mcp],[1,E,mcp]].map(([a,disk,m],i)=>{const tokens=n*(per(arms[a],'in')*.6+per(arms[a],'out')*3)/1e6;return{tokens,disk,m,total:tokens+disk+m,wrong:n*per(arms[a],'wrong'),star:i%2?'*':''}});
-$('rows2').innerHTML=[['Questions',()=>count(n)],['AI model',x=>money(x.tokens)],['Storage and traffic',x=>cash(x.disk)],[`MCP servers (${servers})`,x=>money(x.m)],['Total',x=>cash(x.total),'sum'],['Wrong answers',x=>count(x.wrong)+x.star]]
+const servers=Math.max(2,2*Math.ceil(3*each*per(arms[1],'wait')/300)),mcp=730*(servers*.29+.0225),F=fsx(v.tb,each*v.mb),E=efs(v.tb,n,v.mb),own=v.agents*v.own,ownF=fsx(v.tb+own/1024,each*v.mb)-F,ownE=own*.3;
+const r=[[0,F,0,ownF],[0,E,0,ownE],[1,F,mcp,ownF],[1,E,mcp,ownE]].map(([a,disk,m,state],i)=>{const tokens=n*(per(arms[a],'in')*.6+per(arms[a],'out')*3)/1e6;const memory=n*per(arms[a],'calls')*v.memory*.6/1e6,wrong=n*per(arms[a],'wrong'),fix=wrong*v.minutes/60*v.hour,run=tokens+memory+disk+state+m;return{tokens,memory,disk,state,m,run,wrong,fix,total:run+fix,star:i%2?'*':''}});
+$('rows2').innerHTML=[['Questions',()=>count(n)],['AI model: questions',x=>money(x.tokens)],['AI model: reading memory',x=>money(x.memory)],['Documents: storage and traffic',x=>cash(x.disk)],["Agents' own files",x=>cash(x.state)],[`MCP servers (${servers})`,x=>money(x.m)],['Running costs',x=>cash(x.run),'sum'],['Wrong answers',x=>count(x.wrong)+x.star],['Correcting wrong answers',x=>money(x.fix)+x.star],['Total',x=>cash(x.total)+x.star,'sum']]
 .map(([t,f,c])=>`<tr class="${c||''}"><td class="name">${t}</td>${r.map(x=>`<td class="n">${f(x)}</td>`).join('')}</tr>`).join('');
-const fewer=r[2].wrong-r[0].wrong,more=r[0].total-r[2].total;
-$('say2').textContent=isNaN(F)?'This reading speed needs more than one first-generation FSx for ONTAP file system can give.':fewer>0&&more>0?`On FSx, direct files cost ${money(more)} a month more than the tuned MCP server and avoid ${count(fewer)} wrong answers. That is ${(100*more/fewer).toFixed(1)} cents for each avoided mistake.`:fewer>0?`On FSx, direct files cost ${money(-more)} a month less than the tuned MCP server and avoid ${count(fewer)} wrong answers.`:'';
+const fewer=r[2].wrong-r[0].wrong,more=r[0].run-r[2].run,secs=more/fewer/v.hour*3600;
+$('say2').textContent=isNaN(F)?'This reading speed needs more than one first-generation FSx for ONTAP file system can give.':fewer>0&&more>0?`On FSx, direct files cost ${money(more)} a month more to run than the tuned MCP server and avoid ${count(fewer)} wrong answers. That is ${(100*more/fewer).toFixed(1)} cents for each avoided mistake.${v.hour>0?` They pay for themselves once correcting a mistake takes more than ${secs<90?secs.toFixed(1)+' seconds':(secs/60).toFixed(1)+' minutes'}.`:''}`:fewer>0?`On FSx, direct files cost ${money(-more)} a month less to run than the tuned MCP server and avoid ${count(fewer)} wrong answers.`:'';
 $('rows3').innerHTML=[['100 GB',.1],['1 TB',1],['10 TB',10]].flatMap(([t,tb])=>[['Light',.2],['Heavy',10]].map(([w,mb])=>{const a=fsx(tb,each*mb),b=efs(tb,n,mb),best=(x,y)=>x<y?`<strong>${cash(x)}</strong>`:cash(x);
 return`<tr><td class="name">${t}</td><td>${w}</td><td class="n">${best(a,b)}</td><td class="n">${best(b,a)}</td></tr>`})).join('')};
 $('calc2').addEventListener('input',draw2);
