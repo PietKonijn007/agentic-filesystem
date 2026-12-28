@@ -12,8 +12,9 @@ useradd -u 3002 -g finance fin-b
 mkdir -p /keys && chmod 700 /keys
 for agent in fin-a fin-b; do
   kadmin.local -q "addprinc -randkey $agent" >/dev/null
-  kadmin.local -q "ktadd -k /keys/$agent $agent" >/dev/null # stays here: agents get a ticket, never the key
+  kadmin.local -q "ktadd -k /keys/$agent $agent" >/dev/null # for the ticket service: agents get a ticket, never the key
 done
+chown -R 1500 /keys # the ticket service, which reads them from a shared volume
 krb5kdc
 
 mkdir -p /srv/nfs/finance /srv/nfs/homes

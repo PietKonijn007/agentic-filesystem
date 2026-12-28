@@ -17,15 +17,15 @@ shows a ticket. Two agents of the same type can then have different rights on th
 | Extra rights | Membership of further groups, such as `payroll` |
 | Tools | AgentCore Gateway checks the agent's Entra token |
 | Files | ONTAP accepts only `krb5p`: proof of identity, and encrypted traffic |
-| Ticket broker | Checks the agent's Entra token and returns a short ticket. It holds the keys; the agent never does |
+| Ticket broker | Outside the container. Checks the agent's Entra identity and hands a short ticket to its session, see [ticket-broker.md](ticket-broker.md) |
 
-1. The container gets an Entra token and shows it to the broker.
-2. The broker checks that the agent is enabled in Entra and returns a ticket for that agent only.
-3. The container starts `rpc.gssd` and mounts its home and the documents with `sec=krb5p`.
-4. The broker renews the ticket during long sessions. If it refuses, access ends when the last ticket does.
+1. The broker decides which agent a session is, and gets that agent's Entra token. The container never does: the
+   credential for it could be used to become any agent of the same type.
+2. It checks the token and gets a ticket for that agent, valid for the file server only.
+3. The container receives the ticket, starts `rpc.gssd` and mounts its home and the documents with `sec=krb5p`.
+4. The broker sends a new ticket during long sessions. If it refuses, access ends when the last ticket does.
 
-Entra and Active Directory accounts are separate. The broker keeps the link between them, and is the most
-sensitive part of the design: whoever controls it can act as any agent.
+Whoever controls the broker can act as any agent. It is the most sensitive part of the design.
 
 ### Choices
 
@@ -38,7 +38,8 @@ sensitive part of the design: whoever controls it can act as any agent.
 ## What the rehearsal showed
 
 `local/kerberos/test.sh` starts a Kerberos server, an NFS server and two finance agents. Both agents use the lab's
-image, the same network and the same local user ID. Only their tickets differ. All checks passed:
+image, the same network and the same local user ID. Only their tickets differ. The tickets come from the
+[ticket service](ticket-broker.md), in exchange for test tokens. All checks passed:
 
 | Check | Result |
 |---|---|
@@ -50,8 +51,10 @@ image, the same network and the same local user ID. Only their tickets differ. A
 | Mount without Kerberos | Refused |
 | fin-b is disabled | No new ticket; access ended when its one-minute ticket did, after 61 seconds |
 | fin-a gets a new ticket while mounted | Keeps working |
+| Agents hold a ticket for the file server only, and cannot reach the Kerberos server | Everything above works |
 
-The rehearsal has no Entra, no broker, no Active Directory and no ONTAP: the script hands out the tickets itself.
+The rehearsal has no Entra, no front door, no Active Directory and no ONTAP. The script plays the front door and signs
+the test tokens.
 
 ## Gates
 
@@ -59,7 +62,7 @@ Stop at the first one that fails.
 
 | # | Question | How | Needs |
 |---|---|---|---|
-| 1 | Does the design work with a standard NFS server? | `local/kerberos/test.sh` | Docker. **Passed** |
+| 1 | Does the design work with a standard NFS server? | `local/kerberos/test.sh` | Docker and uv. **Passed** |
 | 2 | Can an AgentCore container use Kerberos for NFS? | `scripts/deploy.sh foundation`, `image`, `kerberos-check` | AWS, no storage |
 | 3 | Does ONTAP accept the tickets and apply groups? | MIT Kerberos server on EC2; realm, SPN and export rules on ONTAP | FSx for ONTAP |
 | 4 | Does the whole chain work, from Entra to file? | Broker, Active Directory, two agents of one type | Entra tenant, directory |
@@ -72,7 +75,5 @@ reason, or `unclear` with a log. If it is blocked, use a subnet and file user pe
 
 - Whether `vsadmin` may configure Kerberos on FSx for ONTAP, or only `fsxadmin`.
 - What a `hard` mount does when the ticket expires. The rehearsal used `softerr`; the agent uses `hard`.
-- Network: agents need the Kerberos server on port 88, unless the broker also supplies the ticket for the file server.
-  The DNS firewall must allow the realm's names.
 - The speed of `krb5p`. The benchmark was measured without encryption by the client.
 - Kerberos does not stop an agent from acting on a false memory through a tool. That needs a check on the action.

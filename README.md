@@ -10,7 +10,7 @@ Start at **[the project's website](https://pietkonijn007.github.io/agentic-files
 - [Customer lab guide](https://pietkonijn007.github.io/agentic-filesystem/demo-guide.html): the route, all eight scenes, our results and clean-up; built by `scripts/build_architecture.py` and then `scripts/build_guide.py`
 - Architecture as deployed: [PDF](docs/architecture.pdf), [web page](https://pietkonijn007.github.io/agentic-filesystem/architecture.html), [image for slides](docs/architecture.svg)
 - [Security review](docs/security-review.md)
-- [Kerberos: one identity per agent](docs/kerberos.md), planned; rehearsed locally, not yet tested on AWS
+- [Kerberos: one identity per agent](docs/kerberos.md), planned; rehearsed locally, not yet tested on AWS. The ticket service of its [broker](docs/ticket-broker.md) is built and tested locally
 - [Verified facts and white paper corrections](docs/findings.md)
 
 Status: scenes 0 to 6 passed in AWS on 24 December 2026 (us-east-1, smallest system).
@@ -56,7 +56,8 @@ Results are in [docs/benchmark](docs/benchmark/README.md).
 
 ### Kerberos (planned)
 
-    local/kerberos/test.sh                   # two agents of one type, on this computer; needs Docker
+    local/kerberos/test.sh                   # two agents of one type, on this computer; needs Docker and uv
+    uv run --with-requirements broker/requirements.txt python -m unittest discover broker  # attacks on the ticket service
     scripts/deploy.sh kerberos-check         # can AgentCore use Kerberos? Needs only foundation and image
     scripts/deploy.sh kerberos-check-delete
 
@@ -117,6 +118,7 @@ reports, users' passwords and snapshots of the old one are not brought back.
 
 - `infra/`: one CloudFormation template per stage
 - `agent/`: container; `server.py` mounts as root, `agent.py` (LangChain) and `fileops.py` (scripted checks) run as uid 1000
+- `broker/`: ticket service for Kerberos, not part of the deployed lab
 - `local/`: tests that run on your own computer
 - `ops/`: Lambda for ONTAP export policies, agent homes, snapshot and restore; the only holder of storage admin credentials
 - `scripts/`: deploy and demo commands
