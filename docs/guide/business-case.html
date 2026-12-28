@@ -2,49 +2,37 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Agents on files business case</title>
-<meta name="claude:search" content="A business case for giving a few hundred AI agents direct access to company files on FSx for NetApp ONTAP, compared with a separate MCP server. It has measured accuracy, response times from p50 to p99, costs with calculators readers can change, a comparison with Amazon EFS for 3,000 agents, risks, and every measurement in tables. White page with green bands and charts. Also known as a benchmark report or decision paper.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500&display=swap">
+<meta name="claude:search" content="A business case for giving a few hundred AI agents direct access to company files on FSx for NetApp ONTAP, compared with a separate MCP server. It has measured accuracy, response times from p50 to p99, costs with calculators readers can change, a comparison with Amazon EFS for 3,000 agents, risks, and every measurement in tables. Calm white page in the style of the author's website, with a light and a dark theme and charts. Also known as a benchmark report or decision paper.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..700;1,400..700&display=swap">
+<link rel="stylesheet" href="site.css">
+<script src="site.js"></script>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e6f2eb);--mist:light-dark(#eafaf2,#0e2118);--line:light-dark(#c5dfd2,#28483a);--soft:light-dark(#47524c,#a9bfb3);--link:light-dark(#00693d,#4fd79b);--files:light-dark(#00a862,#1fae72);--tuned:light-dark(#2a6fdb,#4f8df0);--basic:light-dark(#d9641e,#d96a2b);--grey:light-dark(#7c8a83,#7f9288)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}html{scroll-padding-top:72px}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;line-height:1.12;text-wrap:balance}
-h1{font-size:clamp(32px,4.4vw,50px);line-height:1.05;margin:0 0 18px}h2{font-size:clamp(26px,3.4vw,38px);margin:0 0 14px}h3{font-size:22px;margin:36px 0 8px}
-p,li{max-width:70ch}p{margin:0 0 14px}a{color:var(--link)}
-.band{padding-block:clamp(32px,5vw,64px);padding-inline:max(5vw,16px)}.band>*{max-width:1160px;margin-inline:auto}
-.green{background:#00a862;color:#07130d}.mist{background:var(--mist)}
-.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(24px,4vw,56px);align-items:center}
-.top p{font-size:17px}.card{background:var(--bg);color:var(--ink);border-radius:10px;padding:clamp(16px,2.6vw,28px)}
-.card h2{font-size:21px;margin:0 0 14px}.card small{display:block;color:var(--soft);font-size:14px;margin-top:14px}
-.bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3.2em;gap:12px;align-items:center;padding:9px 0;font-size:15px}
-.bar div{position:relative;height:26px;background:var(--mist);border-radius:0 4px 4px 0}.bar i{display:block;height:100%;border-radius:0 4px 4px 0}
-.bar u{position:absolute;top:12px;height:2px;background:var(--ink)}.bar u::before,.bar u::after{content:"";position:absolute;top:-5px;height:12px;width:2px;background:var(--ink)}.bar u::after{right:0}
-.bar b{font:500 21px "Space Grotesk",sans-serif;text-align:end}
-nav{display:flex;gap:4px;padding:6px max(5vw,16px);background:var(--bg);border-bottom:1px solid var(--line);white-space:nowrap}
-nav a{padding:10px 12px;color:var(--ink);text-decoration:none;flex:none}nav a:hover{text-decoration:underline}
-@media(min-width:900px){nav{position:sticky;top:0;z-index:5}}
-.scroll{overflow-x:auto}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:8px 48px}
+h3{margin:36px 0 8px}.top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(28px,4vw,56px);align-items:center}
+.top h1{font-size:clamp(34px,4.3vw,50px)}.top p{font-size:18px;line-height:1.6;color:var(--soft)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,2.6vw,30px);box-shadow:0 24px 60px -22px light-dark(#2a37752e,transparent)}
+.card h2{font-size:21px;margin:0 0 14px}.card small{display:block;color:var(--soft);font-size:14.5px;margin-top:14px}
+.bar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) 3.2em;gap:12px;align-items:center;padding:9px 0;font-size:15.5px}
+.bar div{position:relative;height:22px;background:var(--mist);border-radius:0 4px 4px 0}.bar i{display:block;height:100%;border-radius:0 4px 4px 0}
+.bar u{position:absolute;top:10px;height:2px;background:var(--ink)}.bar u::before,.bar u::after{content:"";position:absolute;top:-5px;height:12px;width:2px;background:var(--ink)}.bar u::after{right:0}
+.bar b{font-weight:600;font-size:20px;letter-spacing:-.02em;text-align:end;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:8px 48px}
 .two h3{margin-top:14px}.two ul{margin:0;padding-inline-start:20px}.two li{margin-bottom:8px}
-table{border-collapse:collapse;width:100%;margin:12px 0;font-size:15px}
-th,td{text-align:start;vertical-align:top;padding:9px 16px 9px 0;border-bottom:1px solid var(--line)}th{font-size:14px;color:var(--soft);font-weight:600}
-.n{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}.prose td{white-space:normal}.prose td:first-child{font-weight:600}
+table{font-size:15px}.prose td:first-child{font-weight:600}
 .charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px 28px;margin-top:18px}
-figure{margin:0}figure svg{display:block;width:100%;height:auto}figcaption{font-size:16px;margin-bottom:4px}
+figure{margin:0}figure svg{display:block;width:100%;height:auto}figcaption{font-size:16px;margin:0 0 4px;color:var(--ink)}
 .key{display:flex;flex-wrap:wrap;gap:6px 24px;font-size:15px}.key span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;margin-inline-end:8px;background:var(--c)}
 form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:14px 28px;margin:18px auto}
-label{font-size:15px;display:grid;gap:4px;align-content:end}input{font:16px Inter,sans-serif;min-height:44px;padding:8px 12px;border:1px solid var(--soft);border-radius:6px;background:var(--bg);color:var(--ink);width:100%}
-:focus-visible{outline:3px solid var(--ink);outline-offset:2px}#say{font-size:18px}
-.total tr.sum td{font-weight:600;border-top:2px solid var(--ink)}
-.warn{border:2px solid light-dark(#b3261e,#ff9d94);border-radius:8px;padding:14px 18px;margin:20px auto}.warn p{margin:0;max-width:none}
-details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:44px;cursor:pointer;font-weight:600}
+label{font-size:15px;display:grid;gap:4px;align-content:end}input{font:16px "Instrument Sans",system-ui,sans-serif;min-height:44px;padding:8px 12px;border:1px solid light-dark(#8d97b8,#6a6f7d);border-radius:10px;background:var(--card);color:var(--ink);width:100%}
+#say{font-size:18px}.total tr.sum td{font-weight:600;border-top:1px solid var(--ink)}
 @media(max-width:800px){.top{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){table{font-size:13px}.bar{grid-template-columns:minmax(0,1fr) 3.2em}.bar span{grid-column:1/-1}}
+@media(max-width:600px){table{font-size:14px}.bar{grid-template-columns:minmax(0,1fr) 3.2em}.bar span{grid-column:1/-1}}
 @page{size:A4 landscape;margin:11mm}
-@media print{:root{color-scheme:light}body{font-size:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}nav{display:none}.band{padding:16px 10px}h1{font-size:32px}h2{font-size:24px}h3{font-size:17px;margin-top:20px}h2,h3,summary{break-after:avoid}table{font-size:10.5px}th{font-size:10.5px}th,td{padding:4px 10px 4px 0}tr,figure,.card,.warn{break-inside:avoid}.scroll{overflow:visible}.top p,#say{font-size:14px}.bar,.key,label,input{font-size:12px}.bar div{height:20px}.bar u{top:9px}input{min-height:0;padding:4px 8px}summary{min-height:0;padding:12px 0 2px}.charts{grid-template-columns:repeat(3,minmax(0,1fr))}}
-</style></head><body>
+@media print{body{font-size:12px}.top{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px}.key{break-after:avoid}.band{padding:16px 10px}.card{box-shadow:none}h1,.top h1{font-size:32px}h2{font-size:24px}h3{font-size:17px;margin-top:20px}h2,h3,summary{break-after:avoid}table{font-size:10.5px}th{font-size:10.5px}th,td{padding:4px 10px 4px 0}tr,figure,.card,.warn{break-inside:avoid}.top p,#say{font-size:14px}.bar,.key,label,input{font-size:12px}.bar div{height:20px}.bar u{top:9px}input{min-height:0;padding:4px 8px}summary{min-height:0;padding:12px 0 2px}.charts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+</head><body>
 
-<header class="band green"><div class="top"><div>
+<!--HEADER-->
+<header class="band hero"><div class="top"><div>
 <h1>Agents that work directly on files get more calculations right</h1>
 <p>We let 300 AI agents answer questions about the same 1,800 contracts at the same moment. Some agents opened the files directly on Amazon FSx for NetApp ONTAP. Others went through a separate MCP server.</p>
 <p>Agents with direct files got 93% of the calculations right, against 72% through a well-tuned MCP server. No question failed on either path.</p>
@@ -216,6 +204,7 @@ details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:44
 <li>The delay was added between the agents and the MCP server, not between the MCP server and the storage.</li></ul>
 </div></section>
 
+<!--FOOTER-->
 <script>{
 const $=i=>document.getElementById(i),M=/*MODEL*/;
 const arms=Object.values(M),ids=['users','day','list','calculation','minutes','hour'],money=v=>'$'+Math.round(v).toLocaleString('en-US'),count=v=>Math.round(v).toLocaleString('en-US');

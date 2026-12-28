@@ -205,9 +205,16 @@ def model():
     return out
 
 
+def with_parts(html):
+    """Fill in the header and footer that the pages share. docs/index.html has its own copy."""
+    for name in ("header", "footer"):
+        html = html.replace(f"<!--{name.upper()}-->\n", (ROOT / f"docs/guide/{name}.html").read_text())
+    return html
+
+
 def main():
     tables, peak = everything()
-    html = (ROOT / "docs/guide/business-case.html").read_text()
+    html = with_parts((ROOT / "docs/guide/business-case.html").read_text())
     for name, value in {"BARS": bars(), "PANELS": "".join(map(panel, KINDS)), "QUALITY": quality(), "TIMES": times(), "DIFFERENCES": differences(), "SEARCHES": searches(),
                         "TABLES": tables, "MODEL": json.dumps(model()), "CPU": f"{peak['CPUUtilization']:.0f}", "NETWORK": f"{peak['NetworkThroughputUtilization']:.1f}",
                         "DISK": f"{peak['FileServerDiskThroughputUtilization']:.1f}"}.items():

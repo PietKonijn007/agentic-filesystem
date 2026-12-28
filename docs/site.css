@@ -1,0 +1,55 @@
+/* Shared by all pages here; the same look as jurgen-hofkens.hofkensvermeulen.be.
+   Diagrams: "files", "start" and "admin" colour the lines. Charts: "files", "tuned", "basic" and "grey" are the paths. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1013);--card:light-dark(#fff,#141519);--ink:light-dark(#1a2138,#eff0f3);--soft:light-dark(#5a637c,#a0a4af);--line:light-dark(#e4e8f1,#26282e);--mist:light-dark(#f4f6fc,#1a1c21);--link:light-dark(#3f51c9,#aebcf5);--on-link:light-dark(#fff,#14161c);--bad:light-dark(#b3261e,#ff9d94);--files:light-dark(#1b9468,#2aa876);--tuned:light-dark(#4a5fd9,#7488f0);--basic:light-dark(#d9641e,#d96a2b);--grey:light-dark(#8d97b8,#6a6f7d);--start:var(--link);--admin:light-dark(#a8481f,#f0a98a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:76px}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+body{margin:0;position:relative;background:var(--bg);color:var(--ink);font:17px/1.65 "Instrument Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+body::before{content:"";position:absolute;inset:0 0 auto;height:42rem;z-index:-1;background:radial-gradient(60% 90% at 88% 0,light-dark(#ffe3d6,#1b1e2b),transparent 70%),radial-gradient(70% 100% at 55% 0,light-dark(#dfe0ff,#1b1e2b),transparent 75%),linear-gradient(light-dark(#e4f0ff,#0f1013),var(--bg))}
+h1,h2,h3{font-weight:550;letter-spacing:-.022em;line-height:1.16;text-wrap:balance}
+h1{font-size:clamp(36px,5.4vw,58px);line-height:1.08;margin:0 0 20px}
+h2{font-size:clamp(27px,3.2vw,36px);margin:0 0 14px}
+h3{font-size:21px;margin:0 0 8px}
+h4{font-size:17px;font-weight:600;margin:22px 0 4px}
+p,li{max-width:68ch}p{margin:0 0 14px}li+li{margin-top:.3em}li::marker{color:var(--soft)}
+a{color:var(--link);text-underline-offset:3px;text-decoration-thickness:1px}a:hover{text-decoration-thickness:2px}
+.band{padding-block:clamp(36px,4.6vw,64px)}
+.band,.site,.foot,body>nav{padding-inline:max(20px,calc(50vw - 560px))}
+.site{display:flex;align-items:center;gap:4px;min-height:72px}
+.site a{color:var(--soft);text-decoration:none;padding:8px 12px;border-radius:8px}.site a:hover{color:var(--ink)}
+.site a:first-child{margin-inline-end:auto;padding-inline:0;color:var(--ink);font-weight:600;letter-spacing:-.02em}
+.site button{border:0;background:none;color:var(--soft);padding:0;width:44px;display:grid;place-items:center}.site button:hover{color:var(--ink)}
+.site .sun{display:none}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .site .sun{display:block}:root:not([data-theme=light]) .site .moon{display:none}}
+[data-theme=dark] .site .sun{display:block}[data-theme=dark] .site .moon{display:none}
+.hero{padding-top:clamp(28px,4vw,52px)}.hero p{max-width:62ch}
+.hero>div>p{font-size:clamp(18px,1.7vw,20px);line-height:1.55;color:var(--soft)}
+.mist{background:var(--mist)}
+body>nav{display:flex;gap:2px;padding-block:8px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);border-block:1px solid var(--line);white-space:nowrap}
+body>nav a{padding:8px 11px;border-radius:8px;color:var(--soft);font-size:15.5px;text-decoration:none;flex:none}body>nav a:first-child{margin-inline-start:-11px}body>nav a:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,transparent)}
+@media(min-width:900px){body>nav{position:sticky;top:0;z-index:5}}
+pre,.scroll{overflow-x:auto}
+code{font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+:not(pre)>code{padding:.15em .35em;border-radius:4px;background:color-mix(in srgb,var(--ink) 6%,transparent)}
+pre{margin:0;padding:15px 18px;background:light-dark(#f4f6fc,#1a1c21);color:var(--ink);border:1px solid var(--line);border-radius:12px}
+.mist pre{background:var(--card)}
+pre code{overflow-wrap:normal;white-space:pre}
+button{font:600 15px "Instrument Sans",system-ui,sans-serif;min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:hover:not(:disabled){border-color:color-mix(in srgb,var(--link) 55%,var(--line))}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--link);outline-offset:3px;border-radius:4px}
+table{border-collapse:collapse;width:100%;margin:12px 0;font-size:15.5px;line-height:1.5}
+th,td{text-align:start;vertical-align:top;padding:11px 16px 11px 0;border-bottom:1px solid var(--line)}
+th{font-weight:600;border-bottom-color:var(--ink)}.mist :is(th,td){border-bottom-color:light-dark(#d9dfec,#2e3138)}.mist th{border-bottom-color:var(--ink)}
+figure [stroke="#00a862"]{stroke:var(--files)}figure [fill="#00a862"]{fill:var(--files)}figure [stroke="#2f6fde"]{stroke:var(--start)}figure [fill="#2f6fde"]{fill:var(--start)}figure [stroke="#c2410c"]{stroke:var(--admin)}figure [fill="#c2410c"]{fill:var(--admin)}
+figcaption{color:var(--soft);font-size:15px;margin-top:10px}
+.warn{border:1px solid color-mix(in srgb,var(--bad) 45%,var(--line));background:color-mix(in srgb,var(--bad) 5%,var(--bg));border-radius:14px;padding:16px 20px;margin:18px auto}.warn p{margin:0;max-width:none}
+details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:44px;cursor:pointer;font-weight:600}
+details>p{padding-bottom:6px}
+figure svg{font-family:"Instrument Sans",system-ui,sans-serif}
+.n{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
+.foot{display:flex;flex-wrap:wrap;gap:8px 24px;padding-block:32px;border-top:1px solid var(--line);font-size:15px;color:var(--soft)}.foot span{margin-inline-end:auto}.foot a{color:inherit;text-decoration:none}.foot a:hover{color:var(--ink)}
+@media(max-width:600px){body{font-size:16px}
+table{font-size:15px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;font-weight:400;color:var(--soft)}}
+@page{margin:11mm}
+@media print{:root{color-scheme:light}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}.site,.foot,body>nav{display:none}.scroll{overflow:visible}}

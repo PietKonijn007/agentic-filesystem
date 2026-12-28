@@ -4,8 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 name=${1:-architecture}
-page=$(mktemp -d)/page.html
-trap 'rm -rf "$(dirname "$page")"' EXIT
+page=$PWD/docs/.print-$$.html # next to the page, so that site.css and site.js load
+trap 'rm -f "$page"' EXIT
 sed 's/<details>/<details open>/g' "docs/$name.html" >"$page" # paper can't unfold
 "${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}" --headless --disable-gpu --no-pdf-header-footer \
   --virtual-time-budget=5000 --print-to-pdf="docs/$name.pdf" "file://$page"

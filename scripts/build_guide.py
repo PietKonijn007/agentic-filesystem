@@ -16,7 +16,7 @@ in us-east-1, in one AWS account on the smallest FSx for ONTAP system. Most meas
 on small sample data; the last scene was measured with up to 300 agents. They show what to expect in this lab, not what a production system will do.</p></div></div>"""
 
 data = json.dumps({f: (ROOT / f).read_text() for f in FILES}).replace("<", "\\u003c")
-html = (ROOT / "docs/guide/template.html").read_text()
+html = measured.with_parts((ROOT / "docs/guide/template.html").read_text())
 results = (ROOT / "docs/guide/results.html").read_text()
 for name, table in (("QUALITY", measured.quality()), ("TIMES", measured.times()), ("SEARCHES", measured.searches())):
     results = results.replace(f"<!--{name}-->", table.replace('class="groups"', 'class="num"').replace('class=""', 'class="num"'))

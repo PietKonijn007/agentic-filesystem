@@ -214,36 +214,32 @@ stacks = ["CloudFormation stack", "What it creates"], [
     ["agentic-fs-security", "Audit trail, network flow logs, GuardDuty"],
     ["agentic-fs-benchmark", "Temporary: contract_docs, benchmark subnet, agent runtime, MCP server and AgentCore endpoint"],
     ["agentic-fs-mcp-remote", "Temporary benchmark part: separate network, load balancer and two MCP servers"]]
+def part(name):
+    return (DOCS / f"guide/{name}.html").read_text()
+
+
 page = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Agentic file system architecture</title>
-<meta name="claude:search" content="Architecture diagram of an agentic file system lab on AWS. It shows Bedrock AgentCore agents in private subnets, their home volumes and shared company data on FSx for NetApp ONTAP, an MCP benchmark, and the separate storage administration path. Tables list access rules, network rules and stacks. White page with a large labelled diagram and green accents.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500&display=swap">
+<meta name="claude:search" content="Architecture diagram of an agentic file system lab on AWS. It shows Bedrock AgentCore agents in private subnets, their home volumes and shared company data on FSx for NetApp ONTAP, an MCP benchmark, and the separate storage administration path. Tables list access rules, network rules and stacks. Calm white page in the style of the author's website, with a light and a dark theme and a large labelled diagram.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..700;1,400..700&display=swap">
+<link rel="stylesheet" href="site.css">
+<script src="site.js"></script>
 <style>
-:root{{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e6f2eb);--line:light-dark(#c5dfd2,#28483a);--soft:light-dark(#47524c,#a9bfb3)}}
-:root[data-theme=light]{{color-scheme:light}}:root[data-theme=dark]{{color-scheme:dark}}
-*{{box-sizing:border-box;min-width:0}}
-body{{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}}
-h1,h2{{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;line-height:1.1;text-wrap:balance}}
-h1{{font-size:clamp(32px,4.4vw,48px);margin:0 0 12px}}h2{{font-size:clamp(24px,3vw,32px);margin:0 0 12px}}
-header{{background:#00a862;color:#07130d}}header p{{max-width:70ch;font-size:17px;margin:0}}
-header,section{{padding:clamp(24px,3.6vw,48px) max(3vw,16px)}}header>*,section>*{{max-width:1480px;margin-inline:auto}}
-section p{{max-width:none}}section p span{{display:block;max-width:70ch}}
-figure{{margin:0 auto}}figure svg{{display:block;width:100%;min-width:1080px;height:auto}}figcaption{{color:var(--soft);font-size:15px;margin-top:12px;max-width:90ch}}
-.scroll{{overflow-x:auto}}table{{border-collapse:collapse;width:100%}}th,td{{text-align:start;vertical-align:top;padding:10px 16px 10px 0;border-bottom:1px solid var(--line)}}td:first-child{{font-weight:600}}
+h1{{font-size:clamp(34px,4.3vw,50px)}}section>p{{max-width:70ch}}td:first-child{{font-weight:600}}
+figure{{margin:0 calc(50% - min(1480px,94vw)/2)}}figure svg{{display:block;width:100%;min-width:1080px;height:auto}}figcaption{{max-width:1120px;margin:14px auto 0}}
 @page{{size:A3 landscape;margin:8mm}}
-@media print{{:root{{color-scheme:light}}body{{print-color-adjust:exact;-webkit-print-color-adjust:exact}}header{{padding:4mm 8mm}}header h1{{font-size:26px;max-width:none;margin:0 0 4px}}header p{{max-width:none;font-size:14px}}section{{padding:4mm 8mm}}figure svg{{min-width:0;width:auto;max-width:100%;height:226mm;margin:auto}}figcaption{{max-width:none;margin-top:4px;font-size:13px}}.scroll{{overflow:visible}}section,table,tr,figure{{break-inside:avoid}}h2{{break-after:avoid}}}}
-@media(max-width:600px){{.stack thead{{display:none}}.stack tr{{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}}.stack td{{border:0;padding:3px 0}}}}
+@media print{{.band{{padding:4mm 8mm}}h1{{font-size:26px;margin:0 0 4px}}.hero p,.hero>div>p{{max-width:none;font-size:14px;margin:0}}figure{{margin:0}}figure svg{{min-width:0;width:auto;max-width:100%;height:226mm;margin:auto}}figcaption{{max-width:none;margin-top:4px;font-size:13px}}section{{break-inside:avoid}}h2{{font-size:24px}}body{{font-size:14px}}th,td{{padding-block:5px}}}}
 </style></head><body>
-<header><h1>Every agent has its own home, and all agents share one set of data</h1>
-<p>This is the lab as deployed in AWS on 24 December 2026, including the benchmark. It was removed after the tests. Users sign in, and each agent accepts only its own group. Agents reach storage only as files, over a private network. Storage administration takes a separate path that agents can't use.</p></header>
-<section><figure><div class="scroll" tabindex="0" role="region" aria-label="Architecture diagram, scrolls sideways on small screens">{svg.format("", "")}</div>
-<figcaption>Green lines carry files, blue lines start agents, and dashed orange lines are storage administration. The benchmark subnet and both MCP servers exist only to compare file access with MCP.</figcaption></figure></section>
-<section><h2>The storage system decides who sees what</h2><p><span>ONTAP ties each agent subnet to one fixed user and ignores the user ID that an agent claims.</span></p>{table(*access)}</section>
-<section><h2>Only two kinds of traffic reach the storage</h2>{table(*network)}</section>
-<section><h2>Each part is its own stack</h2><p><span>You can deploy, update or remove them separately, as long as you keep the order below.</span></p>{table(*stacks)}</section>
-<section><h2>Before you use this in production</h2><ul><li>Use a Multi-AZ file system, subnets in more than one Availability Zone, and backups in a separate account.</li><li>Size the FSx throughput for your number of agents. This lab uses the smallest setting.</li><li>NFS traffic here isn't encrypted by the client. Decide whether you need Kerberos or another form of encryption.</li><li>AWS documents mounting NFS inside AgentCore with EFS and S3 Files as examples. It worked with FSx for ONTAP in our tests; confirm support with AWS.</li></ul></section>
-</body></html>"""
+{part("header")}<header class="band hero"><div><h1>Every agent has its own home, and all agents share one set of data</h1>
+<p>This is the lab as deployed in AWS on 24 December 2026, including the benchmark. It was removed after the tests. Users sign in, and each agent accepts only its own group. Agents reach storage only as files, over a private network. Storage administration takes a separate path that agents can't use.</p></div></header>
+<section class="band" style="padding-block:0"><div><figure><div class="scroll" tabindex="0" role="region" aria-label="Architecture diagram, scrolls sideways on small screens">{svg.format("", "")}</div>
+<figcaption>Green lines carry files, blue lines start agents, and dashed orange lines are storage administration. The benchmark subnet and both MCP servers exist only to compare file access with MCP.</figcaption></figure></div></section>
+<section class="band"><div><h2>The storage system decides who sees what</h2><p>ONTAP ties each agent subnet to one fixed user and ignores the user ID that an agent claims.</p>{table(*access)}</div></section>
+<section class="band"><div><h2>Only two kinds of traffic reach the storage</h2>{table(*network)}</div></section>
+<section class="band"><div><h2>Each part is its own stack</h2><p>You can deploy, update or remove them separately, as long as you keep the order below.</p>{table(*stacks)}</div></section>
+<section class="band"><div><h2>Before you use this in production</h2><ul><li>Use a Multi-AZ file system, subnets in more than one Availability Zone, and backups in a separate account.</li><li>Size the FSx throughput for your number of agents. This lab uses the smallest setting.</li><li>NFS traffic here isn't encrypted by the client. Decide whether you need Kerberos or another form of encryption.</li><li>AWS documents mounting NFS inside AgentCore with EFS and S3 Files as examples. It worked with FSx for ONTAP in our tests; confirm support with AWS.</li></ul></div></section>
+{part("footer")}</body></html>"""
 (DOCS / "architecture.html").write_text(page)
 
 

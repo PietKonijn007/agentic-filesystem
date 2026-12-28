@@ -2,75 +2,46 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Agentic file system lab</title>
-<meta name="claude:search" content="A step-by-step hands-on lab for building an agentic file system on AWS with Bedrock AgentCore and FSx for NetApp ONTAP. Readers try a small simulation, learn why agents need durable storage, deploy the stacks, run each scene and tear it down. White page with green bands, diagrams, commands with copy buttons and full source files. Also known as a workshop, tutorial or demo guide.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500&display=swap">
+<meta name="claude:search" content="A step-by-step hands-on lab for building an agentic file system on AWS with Bedrock AgentCore and FSx for NetApp ONTAP. Readers try a small simulation, learn why agents need durable storage, deploy the stacks, run each scene and tear it down. Calm white page in the style of the author's website, with a light and a dark theme, diagrams, commands with copy buttons and full source files. Also known as a workshop, tutorial or demo guide.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:ital,wght@0,400..700;1,400..700&display=swap">
+<link rel="stylesheet" href="site.css">
+<script src="site.js"></script>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e6f2eb);--mist:light-dark(#eafaf2,#0e2118);--line:light-dark(#c5dfd2,#28483a);--soft:light-dark(#47524c,#a9bfb3);--link:light-dark(#00693d,#4fd79b);--bad:light-dark(#b3261e,#ff9d94)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:72px}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;line-height:1.12;text-wrap:balance}
-h1{font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 16px}
-h2{font-size:clamp(27px,3.6vw,40px);margin:0 0 14px}
-h3{font-size:22px;margin:0 0 8px}
-h4{font-size:16px;margin:22px 0 4px}
-p,li{max-width:68ch}p{margin:0 0 14px}
-a{color:var(--link)}
-.band{padding-block:clamp(32px,5vw,68px);padding-inline:max(5vw,16px)}
-.band>*{max-width:1160px;margin-inline:auto}
-.green{background:#00a862;color:#07130d}.mist{background:var(--mist)}
-.green p{max-width:62ch;font-size:17px}
-nav{display:flex;gap:4px;padding:6px max(5vw,16px);background:var(--bg);border-bottom:1px solid var(--line);white-space:nowrap}
-nav a{padding:10px 12px;color:var(--ink);text-decoration:none;flex:none}nav a:hover{text-decoration:underline}
-@media(min-width:900px){nav{position:sticky;top:0;z-index:5}}
-pre,.scroll{overflow-x:auto}
-code{font:14px/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
-pre{margin:0;padding:14px 16px;background:light-dark(#0b1a12,#030a06);color:#e3f5eb;border-radius:6px}
-pre code{overflow-wrap:normal;white-space:pre}
-.code{margin:10px 0 16px}.code>div{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:14px;color:var(--soft)}
-button{font:600 15px Inter,sans-serif;min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
-button:disabled{opacity:.4;cursor:default}
-:focus-visible{outline:3px solid light-dark(#0b0b10,#fff);outline-offset:2px}
-.sim{background:var(--bg);color:var(--ink);border-radius:10px;padding:clamp(16px,3vw,28px);margin-top:26px}
-.stage{display:grid;grid-template-columns:minmax(0,1fr) 90px minmax(0,1.3fr);align-items:stretch}
-.box{border:2px solid var(--ink);border-radius:8px;padding:16px;min-height:220px}
+.code{margin:12px 0 18px}.code>div{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:6px;font-size:14.5px;color:var(--soft)}
+.sim{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,3vw,32px);margin-top:36px;box-shadow:0 24px 60px -22px light-dark(#2a37752e,transparent)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 96px minmax(0,1.3fr);align-items:stretch}
+.box{border:1.5px solid light-dark(#8d97b8,#6a6f7d);border-radius:14px;padding:18px;min-height:220px}
 .box.off{border-style:dashed;color:var(--soft)}
-.box b{display:block;font-family:"Space Grotesk";font-weight:500;font-size:19px}
-.box small{font-size:14px;color:var(--soft);display:block;margin-bottom:10px}
-.wire{display:flex;flex-direction:column;justify-content:center;text-align:center;font-size:13px}
-.wire i{height:3px;background:#00a862;margin-top:4px}.wire.off i{background:none;border-top:3px dashed var(--line)}
-.file{display:inline-block;padding:5px 10px;margin:0 6px 6px 0;background:var(--mist);border:1px solid var(--line);border-radius:4px;font:14px ui-monospace,Menlo,monospace}
-.vol{border-color:#00a862}.snap{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
-.btns{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 10px}
-#say{margin:0;min-height:3.2em}
-.why{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:26px 40px;margin-top:26px}
-.why p{margin:0}
-table{border-collapse:collapse;width:100%;margin:12px 0}
-th,td{text-align:start;vertical-align:top;padding:11px 14px 11px 0;border-bottom:1px solid var(--line)}
+.box b{display:block;font-weight:600;letter-spacing:-.015em;font-size:19px}
+.box small{font-size:14.5px;color:var(--soft);display:block;margin-bottom:10px}
+.wire{display:flex;flex-direction:column;justify-content:center;text-align:center;font-size:13.5px;color:var(--soft)}
+.wire i{height:2px;background:var(--link);margin-top:6px}.wire.off i{background:none;border-top:2px dashed var(--line)}
+.file{display:inline-block;padding:5px 10px;margin:0 6px 6px 0;background:var(--mist);border:1px solid var(--line);border-radius:7px;font:14px ui-monospace,Menlo,monospace}
+.vol{border-color:var(--link)}.snap{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 12px}
+#say{margin:0;min-height:3.3em}
+.why{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px 40px;margin-top:28px}
+h2+.why{margin-top:22px!important}.why p{margin:0}.why ol{padding-inline-start:1.3em;margin-block:8px}
 td:last-child{font-weight:600}
-figure{margin:22px auto}figure svg{display:block;width:100%;min-width:680px;height:auto}
-figcaption{color:var(--soft);font-size:15px;margin-top:8px}
-.n{text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}.num td:last-child{font-weight:400}.num{font-size:15px}
+figure{margin:24px auto}figure svg{display:block;width:100%;min-width:680px;height:auto;font-family:"Instrument Sans",system-ui,sans-serif}
 .wide{width:min(1480px,94vw);margin-inline:calc(50% - min(1480px,94vw)/2)}.wide svg{min-width:1080px}
-.wide figcaption{max-width:1160px;margin-inline:auto}
+.wide figcaption{max-width:1120px;margin-inline:auto}
 .arch td:first-child{font-weight:600}.arch td:last-child{font-weight:400}.arch details>p{margin:0}
-.step{border-top:2px solid var(--ink);padding:24px 0 30px;display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:10px 48px}
-.step label{display:inline-flex;gap:10px;align-items:center;min-height:44px;font-size:15px;cursor:pointer}
-.step input{width:22px;height:22px;accent-color:#00a862}
+.step{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:clamp(20px,2.6vw,30px);margin-top:18px;display:grid;grid-template-columns:minmax(0,270px) minmax(0,1fr);gap:10px 44px}
+.step label{display:inline-flex;gap:10px;align-items:center;min-height:44px;font-size:15.5px;cursor:pointer}
+.step input{width:20px;height:20px;accent-color:var(--link)}
 .step header p{color:var(--soft)}
 .step h4:first-child{margin-top:0}
-.tag{display:inline-block;background:#00a862;color:#07130d;font-weight:600;font-size:14px;padding:3px 10px;border-radius:4px;margin-bottom:10px}
-.tag.no{background:none;color:var(--ink);border:1px dashed var(--ink)}
-.warn{border:2px solid var(--bad);border-radius:8px;padding:14px 18px;margin:18px auto}.warn p{margin:0;max-width:none}
-details{border-bottom:1px solid var(--line)}summary{padding:12px 0;min-height:44px;cursor:pointer;font-weight:600}
-details>p{padding-bottom:6px}
+.tag{display:inline-block;color:var(--link);font-weight:600;font-size:15px;margin-bottom:8px}
+.tag.no{color:var(--soft)}
 @media(max-width:800px){.step{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:600px){.stage{grid-template-columns:minmax(0,1fr)}.wire{padding:10px 0}.box{min-height:0}
-table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;font-weight:400;color:var(--soft)}}
-</style></head><body>
+@media(max-width:600px){.stage{grid-template-columns:minmax(0,1fr)}.wire{padding:12px 0}.box{min-height:0}}
+.num td:last-child{font-weight:400}.num{font-size:15px}
+</style>
+</head><body>
+<!--HEADER-->
 
-<div class="band green"><div>
+<div class="band hero"><div>
 <h1>Agents are disposable. Their work shouldn't be.</h1>
 <p>In this lab you give AI agents on Amazon Bedrock AgentCore a durable file system on Amazon FSx for NetApp ONTAP. You run a finance agent and a marketing agent that do real work, keep their own memory, and share one set of company data. Then you undo a mistake and show that each agent reads only what its identity allows. Try the idea here first.</p>
 <div class="sim" aria-label="Simulation of an agent sandbox and a durable volume">
@@ -432,6 +403,7 @@ scripts/deploy.sh data</code></pre>
 <li><a href="https://aws.amazon.com/fsx/netapp-ontap/pricing/">FSx for ONTAP pricing</a></li></ul>
 </div></section>
 
+<!--FOOTER-->
 <script type="application/json" id="data">/*FILES*/</script>
 <script>{
 const $=i=>document.getElementById(i);
