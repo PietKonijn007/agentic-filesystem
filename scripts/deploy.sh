@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: scripts/deploy.sh all|foundation|image|storage|runtime|data|clone|security|benchmark|benchmark-remote|benchmark-delete|status|destroy
+# Usage: scripts/deploy.sh all|foundation|image|storage|runtime|data|clone|security|benchmark|benchmark-remote|benchmark-delete|kerberos-check|kerberos-check-delete|status|destroy
 # LAB_CHECKS=on enables the scripted workshop exercises (runtime, data). Never use it with real data.
 # ALERT_EMAIL=... sends ransomware alerts there (storage). GUARDDUTY=off skips GuardDuty (security).
 set -euo pipefail
@@ -122,6 +122,13 @@ benchmark-delete)
     aws cloudformation wait stack-delete-complete --stack-name $PREFIX-$s
   done
   aws secretsmanager delete-secret --secret-id $PREFIX-mcp-tls --force-delete-without-recovery >/dev/null 2>&1 || true ;;
+kerberos-check) # can AgentCore mount with Kerberos? Needs only foundation and image, no storage
+  deploy kerberos-check --parameter-overrides FoundationStack=$PREFIX-foundation \
+    ImageUri="$(output foundation RepositoryUri):$(image_tag)"
+  scripts/demo.py kerberos-check ;;
+kerberos-check-delete)
+  aws cloudformation delete-stack --stack-name $PREFIX-kerberos-check
+  aws cloudformation wait stack-delete-complete --stack-name $PREFIX-kerberos-check ;;
 status)
   aws cloudformation describe-stacks --output table \
     --query "Stacks[?starts_with(StackName,'$PREFIX-')].[StackName,StackStatus]" ;;
@@ -129,7 +136,7 @@ destroy)
   read -r -p "Delete all $PREFIX stacks and their data? Type 'destroy': " answer
   [ "$answer" = destroy ] || exit 1
   bucket=$(output foundation ArtifactBucket 2>/dev/null || true)
-  for s in security benchmark mcp-remote clone data runtime storage foundation; do
+  for s in security kerberos-check benchmark mcp-remote clone data runtime storage foundation; do
     if [ $s = foundation ] && [ -n "$bucket" ]; then # the bucket keeps old versions, which must go first
       for kind in Versions DeleteMarkers; do
         list=$(aws s3api list-object-versions --bucket "$bucket" --query "{Objects: $kind[].{Key:Key,VersionId:VersionId}}" --output json)
