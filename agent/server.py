@@ -29,11 +29,12 @@ ROLE = os.environ.get("AGENT_ROLE", "")  # empty on the platform runtime
 if ROLE:
     ALLOWED = {"ask"} | ({"survey", "search", "home"} if LAB_CHECKS else set())
 else:  # the platform runtime loads data; it cannot act as an agent
-    ALLOWED = {"seed", "publish"} | (ACTIONS | {"survey", "search"} if LAB_CHECKS else set())
+    ALLOWED = {"seed", "publish"} | (ACTIONS | {"survey", "search", "krbcheck"} if LAB_CHECKS else set())
 MAX_BODY = 64 * 1024
 MAX_TASK = 8000
 asks = threading.BoundedSemaphore(4)  # model runs at the same time in one session
 FILEOPS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fileops.py")
+KRBCHECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "krbcheck.py")
 mount_lock = threading.Lock()
 client_id = None
 
@@ -140,6 +141,11 @@ def handle(payload, headers):
     if action not in ALLOWED:
         raise PermissionError("this action is not available here")
     user = signed_in_user(headers) if ROLE else None
+    if action == "krbcheck":  # as root, like a mount; touches no storage
+        result = subprocess.run([sys.executable, KRBCHECK], capture_output=True, text=True, timeout=120)
+        if not result.stdout:
+            raise RuntimeError(result.stderr.strip()[-500:])
+        return {"result": json.loads(result.stdout)}
     if action in DATA_ACTIONS:
         return handle_data(action, payload)
     if action == "ask":

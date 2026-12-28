@@ -1,0 +1,72 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Agentic file system demo - can an AgentCore container use Kerberos for NFS? Needs no storage. Delete it after the answer
+
+Parameters:
+  FoundationStack:
+    Type: String
+  ImageUri:
+    Type: String
+
+Resources:
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: bedrock-agentcore.amazonaws.com}
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals: {aws:SourceAccount: !Ref AWS::AccountId}
+              ArnLike: {aws:SourceArn: !Sub "arn:${AWS::Partition}:bedrock-agentcore:${AWS::Region}:${AWS::AccountId}:*"}
+      Policies:
+        - PolicyName: runtime
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Effect: Allow
+                Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+                Resource:
+                  Fn::ImportValue: !Sub "${FoundationStack}-RepoArn"
+              - Effect: Allow
+                Action: logs:DescribeLogGroups
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:*
+              - Effect: Allow
+                Action: [logs:CreateLogGroup, logs:DescribeLogStreams, logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/bedrock-agentcore/runtimes/agentic_fs_krbcheck-*
+
+  Runtime:
+    Type: AWS::BedrockAgentCore::Runtime
+    Properties:
+      AgentRuntimeName: agentic_fs_krbcheck
+      Description: Checks the kernel for Kerberos support
+      PlatformVersion: V2 # required for mount clients inside the container
+      RoleArn: !GetAtt RuntimeRole.Arn
+      AgentRuntimeArtifact:
+        ContainerConfiguration: {ContainerUri: !Ref ImageUri}
+      ProtocolConfiguration: HTTP
+      NetworkConfiguration:
+        NetworkMode: VPC
+        NetworkModeConfig:
+          Subnets: [Fn::ImportValue: !Sub "${FoundationStack}-SubnetId"]
+          SecurityGroups: [Fn::ImportValue: !Sub "${FoundationStack}-AgentSg"]
+      LifecycleConfiguration:
+        IdleRuntimeSessionTimeout: 60
+        MaxLifetime: 600
+      EnvironmentVariables:
+        LAB_CHECKS: "on" # this runtime has no storage to reach
+  RuntimeAccess: # callers still need IAM permission; nobody gets a shell in the container
+    Type: AWS::BedrockAgentCore::ResourcePolicy
+    Properties:
+      ResourceArn: !GetAtt Runtime.AgentRuntimeArn
+      Policy: !Sub |
+        {"Version": "2012-10-17", "Statement": [
+          {"Sid": "NoShell", "Effect": "Deny", "Principal": "*", "Action": ["bedrock-agentcore:InvokeAgentRuntimeCommand", "bedrock-agentcore:InvokeAgentRuntimeCommandShell", "bedrock-agentcore:InvokeAgentRuntimeWithWebSocketStream"], "Resource": "${Runtime.AgentRuntimeArn}"}]}
+
+Outputs:
+  RuntimeArn:
+    Value: !GetAtt Runtime.AgentRuntimeArn

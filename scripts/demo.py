@@ -73,6 +73,7 @@ def main():
                                       "lock-data", "agent-homes", "check-ransomware", "svm-certificate", "purge-deleted"])
     o.add_argument("--volume", default="agent_ws")
     o.add_argument("--snapshot", default="before-rogue-run")
+    sub.add_parser("kerberos-check", help="can AgentCore use Kerberos for NFS? Run scripts/deploy.sh kerberos-check first")
     args = p.parse_args()
 
     if args.cmd == "ops":
@@ -82,6 +83,12 @@ def main():
                     "purge-deleted": "Bootstrap"}.get(args.action, "Ops")
         r = client.invoke(FunctionName=output("storage", f"{function}FunctionName"), Payload=json.dumps(event))
         body, failed = json.loads(r["Payload"].read()), "FunctionError" in r
+    elif args.cmd == "kerberos-check":
+        client = session.client("bedrock-agentcore", config=Config(read_timeout=180, retries={"max_attempts": 0}))
+        r = client.invoke_agent_runtime(agentRuntimeArn=output("kerberos-check", "RuntimeArn"), runtimeSessionId=f"krbcheck-{uuid.uuid4()}",
+                                        contentType="application/json", payload=json.dumps({"action": "krbcheck"}).encode())
+        body = json.loads(r["response"].read())
+        failed = body.get("result", {}).get("result") != "ready"
     else:
         client = session.client("bedrock-agentcore", config=Config(read_timeout=620, retries={"max_attempts": 0}))
         role = getattr(args, "agent", "platform")
